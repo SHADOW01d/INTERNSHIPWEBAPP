@@ -1,0 +1,180 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Dashboard - E-Logbook{% endblock %}
+
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Dashboard</li>
+{% endblock %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- Welcome Card -->
+    <div class="col-12 mb-4">
+        <div class="card card-modern border-0">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h3 class="card-title mb-1">Welcome back, {{ user.get_full_name }}!</h3>
+                        <p class="text-muted mb-0">Here's what's happening with your internship program today</p>
+                    </div>
+                    <div class="text-muted">
+                        <i class="bi bi-calendar-event me-2"></i>{{ current_date }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- INTERN DASHBOARD (only) -->
+<div class="row">
+    <!-- Stats Cards -->
+    <div class="col-xl-4 col-md-6 mb-4">
+        <div class="card card-modern border-0">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-grow-1">
+                        <h6 class="card-title text-muted mb-0">Days Remaining</h6>
+                        <h3 class="fw-bold mb-0">{{ days_remaining }}</h3>
+                    </div>
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-calendar-check text-primary fs-1"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-4 col-md-6 mb-4">
+        <div class="card card-modern border-0">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-grow-1">
+                        <h6 class="card-title text-muted mb-0">Completed Tasks</h6>
+                        <h3 class="fw-bold mb-0">{{ assignment_progress }}%</h3>
+                    </div>
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-check-circle-fill text-success fs-1"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-4 col-md-6 mb-4">
+        <div class="card card-modern border-0">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-grow-1">
+                        <h6 class="card-title text-muted mb-0">Pending Approval</h6>
+                        <h3 class="fw-bold mb-0">{{ pending_approval }}%</h3>
+                    </div>
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-clock-history text-warning fs-1"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- My Progress -->
+    <div class="col-lg-8 mb-4">
+        <div class="card card-modern border-0">
+            <div class="card-header bg-white border-0 py-3">
+                <h5 class="mb-0">My Progress</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Weekly Logs</h6>
+                        <div class="progress mb-3" style="height: 12px;">
+                            <div class="progress-bar bg-info" role="progressbar" style="width: {{ log_progress }}%;" aria-valuenow="{{ log_progress }}" aria-valuemin="0" aria-valuemax="100">{{ log_progress }}%</div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Assignments</h6>
+                        <div class="progress mb-3" style="height: 12px;">
+                            <div class="progress-bar bg-info" role="progressbar" style="width: {{ assignment_progress }}%;" aria-valuenow="{{ assignment_progress }}" aria-valuemin="0" aria-valuemax="100">{{ assignment_progress }}%</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <h6 class="mt-4">Recent Activities</h6>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="bi bi-check-circle text-success me-2"></i>
+                            <span>Completed weekly log #12</span>
+                        </div>
+                        <small class="text-muted">2 hours ago</small>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="bi bi-clock text-warning me-2"></i>
+                            <span>Assignment #3 pending review</span>
+                        </div>
+                        <small class="text-muted">1 day ago</small>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="bi bi-chat-dots text-primary me-2"></i>
+                            <span>Received feedback from supervisor</span>
+                        </div>
+                        <small class="text-muted">2 days ago</small>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Supervisor Info & Quick Actions -->
+    <div class="col-lg-4 mb-4">
+        <!-- Supervisor Card -->
+        <div class="card card-modern border-0 mb-4">
+            <div class="card-header bg-white border-0 py-3">
+                <h5 class="mb-0">My Supervisor</h5>
+            </div>
+            <div class="card-body text-center">
+                <div class="mb-3">
+                    <i class="bi bi-person-badge fs-1 text-primary"></i>
+                </div>
+                {% if supervisor %}
+                    <h5>{{ supervisor.user.get_full_name }}</h5>
+                    <p class="text-muted">{{ supervisor.department.name }}</p>
+                {% else %}
+                    <h5>Not assigned</h5>
+                    <p class="text-muted">No supervisor assigned yet</p>
+                {% endif %}
+                <div class="d-grid gap-2">
+                    <a href="#" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-envelope me-1"></i> Send Message
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Quick Actions -->
+        <div class="card card-modern border-0">
+            <div class="card-header bg-white border-0 py-3">
+                <h5 class="mb-0">Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="#" class="btn btn-outline-primary btn-modern">
+                        <i class="bi bi-journal-plus me-2"></i>New Log Entry
+                    </a>
+                    <a href="#" class="btn btn-outline-primary btn-modern">
+                        <i class="bi bi-upload me-2"></i>Submit Assignment
+                    </a>
+                    <a href="#" class="btn btn-outline-primary btn-modern">
+                        <i class="bi bi-file-text me-2"></i>View Progress
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
