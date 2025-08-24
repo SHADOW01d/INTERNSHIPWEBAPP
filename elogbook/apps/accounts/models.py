@@ -3,7 +3,6 @@ from django.db import models
 from django.conf import settings
 
 class User(AbstractUser):
-    # Roles
     class Role(models.TextChoices):
         ADMIN = 'ADMIN', 'Administrator'
         SUPERVISOR = 'SUPERVISOR', 'Supervisor'

@@ -17,13 +17,13 @@ def custom_login(request):
         if user is not None:
             login(request, user)
             
-            # ADD ROLE-BASED REDIRECTION HERE:
+            
             if hasattr(user, 'supervisor_profile'):
-                return redirect('supervision:dashboard')  # ← Supervisors go to supervision
+                return redirect('supervision:dashboard')
             elif user.is_staff or user.is_superuser:
-                return redirect('admin:index')  # ← Admins go to admin
+                return redirect('admin:index')  
             else:
-                return redirect('accounts:dashboard')  # ← Everyone else to accounts
+                return redirect('accounts:dashboard') 
             
         else:
             return render(request, 'accounts/login.html', {'error': 'Invalid credentials'})
@@ -39,11 +39,9 @@ def dashboard(request):
     user = request.user
     role = str(getattr(user, "role", "")).upper()
 
-    # Supervisor → redirect to supervision dashboard
     if role == "SUPERVISOR" and hasattr(user, "supervisor_profile"):
         return redirect("supervision:dashboard")
 
-    # Admin → Django admin
     if role == "ADMIN" or user.is_staff or user.is_superuser:
         return redirect("admin:index")
 
