@@ -1,4 +1,5 @@
 # elogbook/apps/accounts/views.py
+from django.contrib import messages
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
@@ -15,13 +16,19 @@ def custom_login(request):
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
-            # redirect to accounts dashboard (interns/users)
-            return redirect('accounts:dashboard')
+            
+            # ADD ROLE-BASED REDIRECTION HERE:
+            if hasattr(user, 'supervisor_profile'):
+                return redirect('supervision:dashboard')  # ← Supervisors go to supervision
+            elif user.is_staff or user.is_superuser:
+                return redirect('admin:index')  # ← Admins go to admin
+            else:
+                return redirect('accounts:dashboard')  # ← Everyone else to accounts
+            
         else:
             return render(request, 'accounts/login.html', {'error': 'Invalid credentials'})
-
+    
     return render(request, 'accounts/login.html')
-
 
 def home(request):
     return render(request, 'accounts/home.html')
@@ -29,113 +36,61 @@ def home(request):
 
 @login_required
 def dashboard(request):
-    """
-    Accounts dashboard: ONLY render the intern/user dashboard here.
-    Supervisors and Admins will be redirected to their respective apps.
-    """
     user = request.user
+    role = str(getattr(user, "role", "")).upper()
 
-    # Normalize role to safe uppercase string (works for str, enum, choices)
-    raw_role = getattr(user, 'role', '')
-    if hasattr(raw_role, 'name'):
-        role_str = raw_role.name
-    else:
-        role_str = str(raw_role)
-    role_name = (role_str or '').upper()
+    # Supervisor → redirect to supervision dashboard
+    if role == "SUPERVISOR" and hasattr(user, "supervisor_profile"):
+        return redirect("supervision:dashboard")
 
-    # Debug prints for local testing
-    logger.debug("ACCOUNTS.DASHBOARD: user=%s raw_role=%r role_name=%s", user.username, raw_role, role_name)
-    print("ACCOUNTS.DASHBOARD:", user.username, "raw_role=", raw_role, "role_name=", role_name)
+    # Admin → Django admin
+    if role == "ADMIN" or user.is_staff or user.is_superuser:
+        return redirect("admin:index")
 
-    # Redirect supervisors to supervision app
-    if role_name == "SUPERVISOR":
-        try:
-            return redirect(reverse('supervision:dashboard'))
-        except Exception:
-            return redirect('/supervision/')
-
-    # Redirect admins/staff to Django admin
-    if role_name == "ADMIN" or user.is_staff or user.is_superuser:
-        try:
-            return redirect(reverse('admin:index'))
-        except Exception:
-            return redirect('/admin/')
-
-    # Otherwise render the accounts (intern/user) dashboard
+    # Intern UI
+    intern_obj = getattr(user, "intern_profile", None)
     context = {
-        'user': user,
-        'current_date': timezone.now().strftime("%B %d, %Y"),
-        'role_name': role_name,
+        "user": user,
+        "current_date": timezone.now().strftime("%B %d, %Y"),
+        "role_name": role,
+        "days_remaining": None,
+        "supervisor": getattr(intern_obj, "supervisor", None) if intern_obj else None,
+        "assignment_progress": 0,
+        "log_progress": 0,
+        "pending_approval": 0,
     }
 
-    # Attempt to find an intern related object (common reverse names)
-    intern_obj = None
-    for attr in ('intern_profile', 'intern', 'intern_set'):
-        if hasattr(user, attr):
-            val = getattr(user, attr)
-            if attr.endswith('_set'):
-                try:
-                    intern_obj = val.first()
-                except Exception:
-                    intern_obj = None
-            else:
-                intern_obj = val
-            if intern_obj:
-                break
-
-    # Populate intern-specific context (safe / guarded)
     if intern_obj:
-        # days_remaining
-        days_remaining = None
-        end_date = getattr(intern_obj, 'end_date', None)
-        try:
-            if end_date:
-                days_remaining = (end_date - timezone.now().date()).days
-        except Exception:
-            days_remaining = None
+        # Internship days remaining
+        if intern_obj.end_date:
+            context["days_remaining"] = (intern_obj.end_date - timezone.now().date()).days
 
-        # assignment progress (safe)
-        try:
-            if hasattr(intern_obj, 'assignments'):
-                total_assignments = intern_obj.assignments.count()
-                completed_assignments = intern_obj.assignments.filter(status='completed').count()
-            else:
-                total_assignments = 0
-                completed_assignments = 0
-            assignment_progress = int((completed_assignments / total_assignments) * 100) if total_assignments > 0 else 0
-        except Exception:
-            assignment_progress = 0
+        # Assignment progress
+        if hasattr(intern_obj, "assignments"):
+            total = intern_obj.assignments.count()
+            done = intern_obj.assignments.filter(status="completed").count()
+            context["assignment_progress"] = int((done / total) * 100) if total > 0 else 0
 
-        # log progress (safe)
-        try:
-            if hasattr(intern_obj, 'logs'):
-                total_logs = intern_obj.logs.count()
-                completed_logs = intern_obj.logs.filter(status='completed').count()
-            else:
-                total_logs = 0
-                completed_logs = 0
-            log_progress = int((completed_logs / total_logs) * 100) if total_logs > 0 else 0
-        except Exception:
-            log_progress = 0
+        # Log progress
+        if hasattr(intern_obj, "logs"):
+            total = intern_obj.logs.count()
+            done = intern_obj.logs.filter(status="completed").count()
+            context["log_progress"] = int((done / total) * 100) if total > 0 else 0
 
-        pending_approval = max(0, 100 - assignment_progress)
+        context["pending_approval"] = max(0, 100 - context["assignment_progress"])
 
-        context.update({
-            'days_remaining': days_remaining,
-            'supervisor': getattr(intern_obj, 'supervisor', None),
-            'assignment_progress': assignment_progress,
-            'log_progress': log_progress,
-            'pending_approval': pending_approval,
-        })
+    return render(request, "accounts/dashboard.html", context)
 
-    else:
-        # No intern object found — safe defaults so template won't crash
-        context.update({
-            'days_remaining': None,
-            'supervisor': None,
-            'assignment_progress': 0,
-            'log_progress': 0,
-            'pending_approval': 0,
-        })
 
-    return render(request, 'accounts/dashboard.html', context)
+@login_required
+def profile(request):
+    if request.method == 'POST':
+        user = request.user
+        user.first_name = request.POST.get('first_name', user.first_name)
+        user.last_name = request.POST.get('last_name', user.last_name)
+        user.email = request.POST.get('email', user.email)
+        user.save()
+        messages.success(request, 'Your profile has been updated successfully!')
+        return redirect('accounts:profile')
+
+    return render(request, 'accounts/profile.html', {"user": request.user})

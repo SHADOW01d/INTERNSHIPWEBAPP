@@ -17,6 +17,12 @@
                     <div>
                         <h3 class="card-title mb-1">Welcome back, {{ user.get_full_name }}!</h3>
                         <p class="text-muted mb-0">Here's what's happening with your internship program today</p>
+                        {% if user.intern_profile.institution %}
+                        <p class="text-muted mb-0">
+                            <i class="bi bi-building me-1"></i>{{ user.intern_profile.institution.name }}
+                            | <i class="bi bi-book me-1"></i>{{ user.intern_profile.course }}
+                        </p>
+                        {% endif %}
                     </div>
                     <div class="text-muted">
                         <i class="bi bi-calendar-event me-2"></i>{{ current_date }}
@@ -27,10 +33,10 @@
     </div>
 </div>
 
-<!-- INTERN DASHBOARD (only) -->
+<!-- INTERN DASHBOARD -->
 <div class="row">
     <!-- Stats Cards -->
-    <div class="col-xl-4 col-md-6 mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
                 <div class="d-flex align-items-center">
@@ -46,7 +52,7 @@
         </div>
     </div>
     
-    <div class="col-xl-4 col-md-6 mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
                 <div class="d-flex align-items-center">
@@ -62,7 +68,7 @@
         </div>
     </div>
     
-    <div class="col-xl-4 col-md-6 mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
                 <div class="d-flex align-items-center">
@@ -77,10 +83,26 @@
             </div>
         </div>
     </div>
+    
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card card-modern border-0">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-grow-1">
+                        <h6 class="card-title text-muted mb-0">Weekly Logs</h6>
+                        <h3 class="fw-bold mb-0">{{ log_progress }}%</h3>
+                    </div>
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-journal-text text-info fs-1"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <div class="row">
-    <!-- My Progress -->
+    <!-- My Progress & Assignments -->
     <div class="col-lg-8 mb-4">
         <div class="card card-modern border-0">
             <div class="card-header bg-white border-0 py-3">
@@ -102,29 +124,58 @@
                     </div>
                 </div>
                 
+                <!-- Recent Assignments -->
+                <h6 class="mt-4">Recent Assignments</h6>
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Title</th>
+                                <th>Due Date</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for assignment in recent_assignments %}
+                            <tr>
+                                <td>{{ assignment.title }}</td>
+                                <td>{{ assignment.due_date|date:"M d, Y" }}</td>
+                                <td>
+                                    <span class="badge bg-{% if assignment.status == 'completed' %}success{% elif assignment.status == 'pending' %}warning{% else %}secondary{% endif %}">
+                                        {{ assignment.status|title }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if assignment.status != 'completed' %}
+                                    <a href="#" class="btn btn-sm btn-outline-primary">Submit</a>
+                                    {% else %}
+                                    <a href="#" class="btn btn-sm btn-outline-secondary">View</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="text-center text-muted">No assignments yet</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                
                 <h6 class="mt-4">Recent Activities</h6>
                 <ul class="list-group list-group-flush">
+                    {% for activity in recent_activities %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <div>
-                            <i class="bi bi-check-circle text-success me-2"></i>
-                            <span>Completed weekly log #12</span>
+                            <i class="bi {{ activity.icon }} me-2"></i>
+                            <span>{{ activity.description }}</span>
                         </div>
-                        <small class="text-muted">2 hours ago</small>
+                        <small class="text-muted">{{ activity.timestamp|timesince }} ago</small>
                     </li>
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <div>
-                            <i class="bi bi-clock text-warning me-2"></i>
-                            <span>Assignment #3 pending review</span>
-                        </div>
-                        <small class="text-muted">1 day ago</small>
-                    </li>
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <div>
-                            <i class="bi bi-chat-dots text-primary me-2"></i>
-                            <span>Received feedback from supervisor</span>
-                        </div>
-                        <small class="text-muted">2 days ago</small>
-                    </li>
+                    {% empty %}
+                    <li class="list-group-item text-center text-muted">No recent activities</li>
+                    {% endfor %}
                 </ul>
             </div>
         </div>
@@ -144,6 +195,9 @@
                 {% if supervisor %}
                     <h5>{{ supervisor.user.get_full_name }}</h5>
                     <p class="text-muted">{{ supervisor.department.name }}</p>
+                    <p class="text-muted small">
+                        <i class="bi bi-envelope me-1"></i>{{ supervisor.user.email }}
+                    </p>
                 {% else %}
                     <h5>Not assigned</h5>
                     <p class="text-muted">No supervisor assigned yet</p>
@@ -157,7 +211,7 @@
         </div>
         
         <!-- Quick Actions -->
-        <div class="card card-modern border-0">
+        <div class="card card-modern border-0 mb-4">
             <div class="card-header bg-white border-0 py-3">
                 <h5 class="mb-0">Quick Actions</h5>
             </div>
@@ -170,11 +224,29 @@
                         <i class="bi bi-upload me-2"></i>Submit Assignment
                     </a>
                     <a href="#" class="btn btn-outline-primary btn-modern">
-                        <i class="bi bi-file-text me-2"></i>View Progress
+                        <i class="bi bi-file-text me-2"></i>Generate Report
                     </a>
                 </div>
             </div>
         </div>
+        
+        <!-- Institution Info -->
+        {% if user.intern_profile.institution %}
+        <div class="card card-modern border-0">
+            <div class="card-header bg-white border-0 py-3">
+                <h5 class="mb-0">Institution Info</h5>
+            </div>
+            <div class="card-body">
+                <h6>{{ user.intern_profile.institution.name }}</h6>
+                <p class="text-muted small mb-1">
+                    <i class="bi bi-geo-alt me-1"></i>{{ user.intern_profile.institution.address }}
+                </p>
+                <p class="text-muted small mb-0">
+                    <i class="bi bi-book me-1"></i>{{ user.intern_profile.course }}
+                </p>
+            </div>
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

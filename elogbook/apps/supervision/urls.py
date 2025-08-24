@@ -1,9 +1,8 @@
-# elogbook/apps/supervision/urls.py
 from django.urls import path
-from . import views
+from .views import dashboard
 
 app_name = 'supervision'
 
 urlpatterns = [
-    path('', views.dashboard, name='dashboard'),  # supervision:dashboard
+    path('dashboard/', dashboard, name='dashboard'),
 ]
