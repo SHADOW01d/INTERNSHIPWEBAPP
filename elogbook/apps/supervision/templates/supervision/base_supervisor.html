@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Supervisor Panel - E-Logbook{% endblock %}</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    
+    <!-- Custom CSS -->
+    <style>
+        :root {
+            --primary-blue: #0d6efd;
+            --secondary-blue: #0a58ca;
+            --light-blue: #e9f0ff;
+            --dark-blue: #052c65;
+            --success-green: #198754;
+            --warning-orange: #fd7e14;
+            --danger-red: #dc3545;
+            --supervisor-purple: #6f42c1;
+            --supervisor-light: #f8f9fc;
+        }
+        
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+        
+        .navbar {
+            background: linear-gradient(135deg, var(--supervisor-purple), #5a32a3);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .navbar-brand, .navbar-nav .nav-link {
+            color: white !important;
+        }
+        
+        .sidebar {
+            background: linear-gradient(to bottom, #ffffff 0%, var(--supervisor-light) 100%);
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+            min-height: 100vh;
+            padding: 0;
+            position: fixed;
+            left: 0;
+            top: 56px;
+            width: 250px;
+            z-index: 1000;
+            overflow-y: auto;
+        }
+        
+        .sidebar .nav-link {
+            color: #495057;
+            padding: 0.75rem 1.25rem;
+            border-left: 3px solid transparent;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+        }
+        
+        .sidebar .nav-link:hover, .sidebar .nav-link.active {
+            background-color: var(--light-blue);
+            color: var(--supervisor-purple);
+            border-left-color: var(--supervisor-purple);
+        }
+        
+        .sidebar .nav-link i {
+            width: 24px;
+            text-align: center;
+            margin-right: 12px;
+        }
+        
+        .main-content {
+            margin-left: 250px;
+            padding: 2rem;
+            min-height: calc(100vh - 56px);
+            background-color: #f8f9fa;
+            transition: all 0.3s ease;
+        }
+        
+        .stats-card {
+            border: none;
+            border-radius: 0.75rem;
+            box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.05);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        
+        .stats-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.1);
+        }
+        
+        .card-modern {
+            border: none;
+            border-radius: 0.75rem;
+            box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.05);
+        }
+        
+        .btn-supervisor {
+            background: linear-gradient(135deg, var(--supervisor-purple), #5a32a3);
+            border: none;
+            border-radius: 0.5rem;
+            color: white;
+        }
+        
+        .btn-supervisor:hover {
+            background: linear-gradient(135deg, #5a32a3, #4a2b8a);
+            color: white;
+            transform: translateY(-1px);
+        }
+        
+        .notification-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background-color: var(--danger-red);
+            color: white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            font-size: 0.7rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .progress {
+            border-radius: 10px;
+            background-color: #e9ecef;
+            height: 8px;
+        }
+        
+        .progress-bar {
+            border-radius: 10px;
+            transition: width 0.6s ease;
+        }
+        
+        .table th {
+            background-color: var(--light-blue);
+            color: var(--dark-blue);
+            border-top: none;
+            font-weight: 600;
+        }
+        
+        .table-hover tbody tr:hover {
+            background-color: rgba(111, 66, 193, 0.05);
+        }
+        .badge-success { background-color: var(--success-green); }
+        .badge-warning { background-color: var(--warning-orange); }
+        .badge-info { background-color: var(--primary-blue); }
+        .badge-purple { background-color: var(--supervisor-purple); }
+    </style>
+    
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold" href="{% url 'supervision:dashboard' %}">
+                <i class="bi bi-person-badge me-2"></i>E-Logbook Supervisor
+            </a>
+            
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    {% if user.is_authenticated and user.is_supervisor %}
+                    <!-- Notifications -->
+                    <li class="nav-item dropdown me-3">
+                        <a class="nav-link position-relative" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-bell"></i>
+                            <span class="notification-badge">3</span>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><h6 class="dropdown-header">Notifications</h6></li>
+                            <li><a class="dropdown-item" href="#">New assignment submission</a></li>
+                            <li><a class="dropdown-item" href="#">Logbook needs review</a></li>
+                            <li><a class="dropdown-item" href="#">Intern progress update</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-center small" href="#">View all notifications</a></li>
+                        </ul>
+                    </li>
+                    
+                    <!-- User Menu -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-person-badge me-2"></i> 
+                            <div class="d-none d-md-block">
+                                <div>{{ user.get_full_name|default:user.username }}</div>
+                                <small class="badge badge-purple">Supervisor</small>
+                            </div>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#"><i class="bi bi-person me-2"></i>Profile</a></li>
+                            <li><a class="dropdown-item" href="#"><i class="bi bi-gear me-2"></i>Settings</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <a class="dropdown-item" href="{% url 'accounts:logout' %}">
+                                    <i class="bi bi-box-arrow-right me-2"></i>Logout
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar Navigation -->
+            <div class="col-md-3 col-lg-2 sidebar px-0">
+                <div class="pt-3">
+                    <ul class="nav flex-column">
+                        <!-- Dashboard -->
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'supervision:dashboard' %}">
+                                <i class="bi bi-speedometer2"></i> Dashboard
+                            </a>
+                        </li>
+                        
+                        <!-- Intern Management -->
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'intern' in request.resolver_match.url_name %}active{% endif %}" >
+                                <i class="bi bi-people"></i> My Interns
+                            </a>
+                        </li>
+                        
+                        <!-- Assignment Management -->
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'assignment' in request.resolver_match.url_name %}active{% endif %}">
+                                <i class="bi bi-list-task"></i> Assignments
+                            </a>
+                        </li>
+                        
+                        <!-- Logbook Review -->
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'logbook' in request.resolver_match.url_name %}active{% endif %}" >
+                                <i class="bi bi-journal-check"></i> Review Logbooks
+                                {% if pending_logbook_reviews > 0 %}
+                                <span class="badge bg-danger float-end">{{ pending_logbook_reviews }}</span>
+                                {% endif %}
+                            </a>
+                        </li>
+                        
+                        <!-- Reports -->
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'report' in request.resolver_match.url_name %}active{% endif %}" >
+                                <i class="bi bi-file-text"></i> Reports
+                            </a>
+                        </li>
+                        
+                        <!-- Separator -->
+                        <li class="nav-item mt-3">
+                            <hr class="mx-3">
+                        </li>
+                        
+                        <!-- Settings & Help -->
+                        <li class="nav-item">
+                            <a class="nav-link" href="#">
+                                <i class="bi bi-gear"></i> Settings
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#">
+                                <i class="bi bi-question-circle"></i> Help & Support
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Main Content Area -->
+            <main class="col-md-9 col-lg-10 main-content">
+                <!-- Breadcrumbs -->
+                <nav aria-label="breadcrumb" class="mb-4">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{% url 'supervision:dashboard' %}">Home</a></li>
+                        {% block breadcrumb_items %}
+                        <li class="breadcrumb-item active" aria-current="page">Dashboard</li>
+                        {% endblock %}
+                    </ol>
+                </nav>
+                
+                <!-- Page Title & Actions -->
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2 class="mb-0">{% block page_title %}Supervisor Dashboard{% endblock %}</h2>
+                    <div>
+                        {% if request.resolver_match.url_name == 'intern_list' %}
+                        <a href="{% url 'supervision:add_intern' %}" class="btn btn-supervisor">
+                            <i class="bi bi-person-plus me-1"></i> Add Intern
+                        </a>
+                        {% elif request.resolver_match.url_name == 'assignment_list' %}
+                        <a href="{% url 'supervision:create_assignment' %}" class="btn btn-supervisor">
+                            <i class="bi bi-plus-circle me-1"></i> Create Assignment
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                <!-- Main Content -->
+                {% block content %}
+                {% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
