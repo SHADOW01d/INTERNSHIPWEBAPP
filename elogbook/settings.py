@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
+    'daphne', 
     'django.contrib.staticfiles',
     'django_bootstrap5',
     'elogbook.apps.accounts',
@@ -47,6 +48,8 @@ INSTALLED_APPS = [
     'elogbook.apps.files',
     'elogbook.apps.notifications',
     'elogbook.apps.audit',
+    'channels',
+     
 ]
 
 MIDDLEWARE = [
@@ -71,6 +74,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'elogbook.apps.notifications.context_processors.unread_messages_count', 
             ],
         },
     },
@@ -155,4 +159,13 @@ LOGOUT_REDIRECT_URL = '/admin/login/'
 # Bootstrap 5 settings
 BOOTSTRAP5 = {
     'include_jquery': True,
+}
+
+ASGI_APPLICATION = "elogbook.asgi.application"
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [("127.0.0.1", 6379)]},
+    }
 }
