@@ -280,7 +280,7 @@
                         
                         <!-- Main Features -->
                         <li class="nav-item">
-                            <a class="nav-link" href="#">
+                            <a class="nav-link {% if 'logbook' in request.path %}active{% endif %}" href="{% url 'logbook:template_list' %}">
                                 <i class="bi bi-journal-text me-2"></i> My Logbook
                             </a>
                         </li>

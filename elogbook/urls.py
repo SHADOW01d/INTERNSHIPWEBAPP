@@ -1,9 +1,9 @@
-# elogbook/urls.py - UPDATE TO INCLUDE WebSocket TEST ROUTE
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from elogbook.apps.accounts.views import home
+from django.views.generic import RedirectView
 from django.http import HttpResponse
 
 # Add a test view for WebSocket debugging
@@ -16,6 +16,8 @@ urlpatterns = [
     path('supervision/', include('elogbook.apps.supervision.urls')),
     path('notifications/', include('elogbook.apps.notifications.urls')),
     path('', home, name='home'),
+    path('logbook/', include('elogbook.apps.logbook.urls')),
+    path('', RedirectView.as_view(url='/accounts/dashboard/', permanent=False)),
     
     # Add a test HTTP route to check if WebSocket pattern works
     path('ws/chat/<int:user_id>/', websocket_test, name='websocket_test'),

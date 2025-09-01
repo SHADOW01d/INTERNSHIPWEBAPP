@@ -90,8 +90,9 @@
             <div class="card-body">
                 <div class="d-flex align-items-center">
                     <div class="flex-grow-1">
-                        <h6 class="card-title text-muted mb-0">Weekly Logs</h6>
-                        <h3 class="fw-bold mb-0">{{ log_progress }}%</h3>
+                        <h6 class="card-title text-muted mb-0">Logbook Progress</h6>
+                        <h3 class="fw-bold mb-0">{{ logbook_progress }}%</h3>
+                        <small class="text-muted">{{ completed_logbooks }}/{{ total_weeks }} weeks</small>
                     </div>
                     <div class="flex-shrink-0">
                         <i class="bi bi-journal-text text-info fs-1"></i>
@@ -111,19 +112,83 @@
             </div>
             <div class="card-body">
                 <div class="row">
-                    <div class="col-md-6">
-                        <h6>Log Completion</h6>
-                        <div class="progress mb-3" style="height: 12px;">
-                            <div class="progress-bar bg-info" role="progressbar" style="width: {{ log_progress }}%;" aria-valuenow="{{ log_progress }}" aria-valuemin="0" aria-valuemax="100">{{ log_progress }}%</div>
+                    <div class="col-md-4">
+                        <h6>Weekly Logs</h6>
+                        <div class="progress mb-2" style="height: 12px;">
+                            <div class="progress-bar bg-info" role="progressbar" 
+                                 style="width: {% widthratio log_progress 1 1 %}%;" 
+                                 aria-valuenow="{{ log_progress }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                            </div>
                         </div>
+                        <small class="text-muted">{{ log_progress }}% complete</small>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <h6>Assignments</h6>
-                        <div class="progress mb-3" style="height: 12px;">
-                            <div class="progress-bar bg-info" role="progressbar" style="width: {{ assignment_progress }}%;" aria-valuenow="{{ assignment_progress }}" aria-valuemin="0" aria-valuemax="100">{{ assignment_progress }}%</div>
+                        <div class="progress mb-2" style="height: 12px;">
+                            <div class="progress-bar bg-info" role="progressbar" 
+                                 style="width: {% widthratio assignment_progress 1 1 %}%;" 
+                                 aria-valuenow="{{ assignment_progress }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                            </div>
                         </div>
+                        <small class="text-muted">{{ assignment_progress }}% complete</small>
+                    </div>
+                    <div class="col-md-4">
+                        <h6>Logbook</h6>
+                        <div class="progress mb-2" style="height: 12px;">
+                            <div class="progress-bar bg-info" role="progressbar" 
+                                 style="width: {% widthratio logbook_progress 1 1 %}%;" 
+                                 aria-valuenow="{{ logbook_progress }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                            </div>
+                        </div>
+                        <small class="text-muted">{{ logbook_progress }}% complete</small>
                     </div>
                 </div>
+                
+                <!-- Recent Logbook Entries -->
+                <h6 class="mt-4">Recent Logbook Entries</h6>
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Template</th>
+                                <th>Last Updated</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for logbook in recent_logbooks %}
+                            <tr>
+                                <td>{{ logbook.template.name }}</td>
+                                <td>{{ logbook.updated_at|date:"M d, Y" }}</td>
+                                <td>
+                                    <span class="badge bg-{% if logbook.status == 'approved' %}success{% elif logbook.status == 'submitted' %}warning{% elif logbook.status == 'draft' %}secondary{% else %}danger{% endif %}">
+                                        {{ logbook.status|title }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="{% url 'logbook:edit_logbook' logbook.template.id %}" class="btn btn-sm btn-outline-primary">
+                                        {% if logbook.status == 'draft' %}Edit{% else %}View{% endif %}
+                                    </a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="text-center text-muted">No logbook entries yet</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <a href="{% url 'logbook:template_list' %}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-arrow-right me-1"></i>View All Logbooks
+                </a>
                 
                 <!-- Recent Assignments -->
                 <h6 class="mt-4">Recent Assignments</h6>
@@ -246,7 +311,10 @@
             </div>
             <div class="card-body">
                 <div class="d-grid gap-2">
-                    <a href="#" class="btn btn-outline-primary btn-modern">
+                    <a href="{% url 'logbook:template_list' %}" class="btn btn-outline-primary btn-modern">
+                        <i class="bi bi-journal-text me-2"></i>Access Logbook
+                    </a>
+                    <a href="{% url 'logbook:template_list' %}" class="btn btn-outline-primary btn-modern">
                         <i class="bi bi-journal-plus me-2"></i>New Log Entry
                     </a>
                     <a href="#" class="btn btn-outline-primary btn-modern">
@@ -255,6 +323,31 @@
                     <a href="#" class="btn btn-outline-primary btn-modern">
                         <i class="bi bi-file-text me-2"></i>Generate Report
                     </a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Logbook Status Summary -->
+        <div class="card card-modern border-0 mb-4">
+            <div class="card-header bg-white border-0 py-3">
+                <h5 class="mb-0">Logbook Status</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted">Completed:</span>
+                    <span class="fw-bold text-success">{{ completed_logbooks }}</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted">In Progress:</span>
+                    <span class="fw-bold text-warning">{{ in_progress_logbooks }}</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted">Pending Review:</span>
+                    <span class="fw-bold text-info">{{ pending_logbooks }}</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted">Total Weeks:</span>
+                    <span class="fw-bold">{{ total_weeks }}</span>
                 </div>
             </div>
         </div>
