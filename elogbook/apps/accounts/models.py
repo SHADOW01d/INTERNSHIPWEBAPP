@@ -31,7 +31,6 @@ class User(AbstractUser):
         verbose_name_plural = "Users"
 
     def save(self, *args, **kwargs):
-        # Set username from registration number for interns
         if self.role == self.Role.INTERN and not self.username:
             if hasattr(self, 'intern_profile'):
                 self.username = self.intern_profile.registration_number
