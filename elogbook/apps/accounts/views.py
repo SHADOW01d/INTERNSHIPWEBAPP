@@ -7,6 +7,9 @@ from django.contrib.auth import authenticate, login
 from django.urls import reverse
 import logging
 
+# FIXED: Import from the correct app
+from elogbook.apps.logbook.models import LogbookTemplate, StudentLogbook
+
 logger = logging.getLogger(__name__)
 
 def custom_login(request):
@@ -16,7 +19,6 @@ def custom_login(request):
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
-            
             
             if hasattr(user, 'supervisor_profile'):
                 return redirect('supervision:dashboard')
@@ -47,6 +49,30 @@ def dashboard(request):
 
     # Intern UI
     intern_obj = getattr(user, "intern_profile", None)
+    
+    # Add logbook data
+    recent_logbooks = StudentLogbook.objects.filter(
+        student=user
+    ).select_related('template').order_by('-updated_at')[:5]
+    
+    # Calculate logbook statistics
+    total_weeks = 12  # Example: 12-week internship
+    completed_logbooks = StudentLogbook.objects.filter(
+        student=user,
+        status='approved'
+    ).count()
+    in_progress_logbooks = StudentLogbook.objects.filter(
+        student=user,
+        status='draft'
+    ).count()
+    pending_logbooks = StudentLogbook.objects.filter(
+        student=user,
+        status='submitted'
+    ).count()
+    
+    # Calculate logbook progress percentage
+    logbook_progress = min(100, int((completed_logbooks / total_weeks) * 100)) if total_weeks > 0 else 0
+
     context = {
         "user": user,
         "current_date": timezone.now().strftime("%B %d, %Y"),
@@ -56,6 +82,14 @@ def dashboard(request):
         "assignment_progress": 0,
         "log_progress": 0,
         "pending_approval": 0,
+        
+        # New logbook context variables
+        "recent_logbooks": recent_logbooks,
+        "logbook_progress": logbook_progress,
+        "total_weeks": total_weeks,
+        "completed_logbooks": completed_logbooks,
+        "in_progress_logbooks": in_progress_logbooks,
+        "pending_logbooks": pending_logbooks,
     }
 
     if intern_obj:
