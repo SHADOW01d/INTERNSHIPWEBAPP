@@ -21,4 +21,6 @@ urlpatterns = [
     path('password_change/done/', auth_views.PasswordChangeDoneView.as_view(template_name='accounts/password_change_done.html'), name='password_change_done'),
     path('delete/', views.delete_account, name='delete_account'),
     path('remove_picture/', views.remove_profile_picture, name='remove_profile_picture'),
+    path('submitassignment/<int:pk>/', views.submitassignment, name='submitassignment'),  
+
 ]

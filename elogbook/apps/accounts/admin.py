@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User, Supervisor, Intern
 from elogbook.apps.institutions.models import Institution, Department
-
+from .models import SubmittedAssignment
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     list_display = ('username', 'email', 'first_name', 'last_name', 'role', 'is_active', 'is_staff', 'date_joined')
@@ -36,3 +36,6 @@ class InternAdmin(admin.ModelAdmin):
     list_per_page = 20
     # Use model references instead of strings
     autocomplete_fields = ['user', 'university', 'supervisor']
+
+
+admin.site.register(SubmittedAssignment)

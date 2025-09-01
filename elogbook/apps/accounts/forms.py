@@ -1,6 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
-from .models import User
+from .models import User, SubmittedAssignment
 from PIL import Image
 
 
@@ -45,3 +45,8 @@ class UserSettingsForm(forms.ModelForm):
             user.save()
 
         return user
+
+class AssignmentSubmissionForm(forms.ModelForm):
+    class Meta:
+        model = SubmittedAssignment
+        fields = ['submission_file', 'comments']

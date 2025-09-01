@@ -9,12 +9,15 @@ from django.urls import reverse
 from datetime import timedelta
 from django.http import HttpResponse
 from .forms import UserSettingsForm
+from elogbook.apps.assignments.models import AssignmentModal
 import logging
 from django.contrib.auth import logout
 from django.http import HttpResponseForbidden
 
 # FIXED: Import from the correct app
 from elogbook.apps.logbook.models import LogbookTemplate, StudentLogbook
+from  elogbook.apps.assignments.forms import AssignmentCreateForm
+from .forms import AssignmentSubmissionForm
 
 logger = logging.getLogger(__name__)
 
@@ -52,14 +55,17 @@ def home(request):
 
 @login_required
 def dashboard(request):
-    user = request.user
-    role = str(getattr(user, "role", "")).upper()
 
-    if role == "SUPERVISOR" and hasattr(user, "supervisor_profile"):
-        return redirect("supervision:dashboard")
+    intern_obj = getattr(request.user, "intern_profile", None)
+    internLoged = AssignmentModal.objects.filter(intern=intern_obj) if intern_obj else AssignmentModal.objects.none()
+    # user = request.user
+    # role = str(getattr(user, "role", "")).upper()
 
-    if role == "ADMIN" or user.is_staff or user.is_superuser:
-        return redirect("admin:index")
+    # if role == "SUPERVISOR" and hasattr(user, "supervisor_profile"):
+    #     return redirect("supervision:dashboard")
+
+    # if role == "ADMIN" or user.is_staff or user.is_superuser:
+    #     return redirect("admin:index")
 
     intern_obj = getattr(user, "intern_profile", None)
     
@@ -87,17 +93,19 @@ def dashboard(request):
     logbook_progress = min(100, int((completed_logbooks / total_weeks) * 100)) if total_weeks > 0 else 0
 
     context = {
-        "user": user,
-        "current_date": timezone.now().strftime("%B %d, %Y"),
-        "role_name": role,
-        "days_remaining": 0,
-        "supervisor": getattr(intern_obj, "supervisor", None) if intern_obj else None,
-        "assignment_progress": 0,
-        "log_progress": 0,
-        "pending_approval": 0,
+        "internloged":internLoged,
+        'assignmentsSubmitForm': AssignmentCreateForm,
+        # "user": user,
+        # "current_date": timezone.now().strftime("%B %d, %Y"),
+        # "role_name": role,
+        # "days_remaining": 0,
+        # "supervisor": getattr(intern_obj, "supervisor", None) if intern_obj else None,
+        # "assignment_progress": 0,
+        # "log_progress": 0,
+        # "pending_approval": 0,
         "recent_assignments": [],
         "recent_activities": [],
-        "pending_reviews_count": 0
+        "pending_reviews_count": 0,
         
         # New logbook context variables
         "recent_logbooks": recent_logbooks,
@@ -155,7 +163,58 @@ def dashboard(request):
             logger.error(f"Error loading logs: {e}")
             context["log_progress"] = 0
 
-        context["pending_approval"] = max(0, 100 - context["assignment_progress"])
+    #     context["pending_approval"] = max(0, 100 - context["assignment_progress"])
+
+        try:
+            seven_days_ago = today - timedelta(days=7)
+            
+            recent_logs = LogEntry.objects.filter(
+                intern=intern_obj,
+                created_at__gte=seven_days_ago
+            ).order_by('-created_at')[:5]
+            
+            for log in recent_logs:
+                context["recent_activities"].append({
+                    'description': f"Submitted weekly log for week {log.week_number}",
+                    'timestamp': log.created_at,
+                    'icon': 'bi-journal-text'
+                })
+            
+            # Assignment activities
+            recent_assign_activities = Assignment.objects.filter(
+                intern=intern_obj,
+                created_at__gte=seven_days_ago
+            ).order_by('-created_at')[:5]
+            
+            for assignment in recent_assign_activities:
+                action = "submitted" if assignment.status == 'submitted' else "completed"
+                context["recent_activities"].append({
+                    'description': f"{action} assignment: {assignment.title}",
+                    'timestamp': assignment.created_at,
+                    'icon': 'bi-list-task'
+                })
+            
+            context["recent_activities"].sort(key=lambda x: x['timestamp'], reverse=True)
+            context["recent_activities"] = context["recent_activities"][:5]  
+            
+        except Exception as e:
+            logger.error(f"Error loading recent activities: {e}")
+
+        try:
+            pending_assignments = Assignment.objects.filter(
+                intern=intern_obj,
+                status='submitted'
+            ).count()
+            
+            pending_logs = LogEntry.objects.filter(
+                intern=intern_obj,
+                status='submitted'
+            ).count()
+            
+            context["pending_reviews_count"] = pending_assignments + pending_logs
+            
+        except Exception as e:
+            logger.error(f"Error counting pending reviews: {e}")
 
         try:
             seven_days_ago = today - timedelta(days=7)
@@ -274,3 +333,87 @@ def remove_profile_picture(request):
         messages.success(request, 'Profile picture removed.')
 
     return redirect('accounts:settings')
+
+
+@login_required
+def settings(request):
+    user = request.user
+
+    if request.method == 'POST':
+        form = UserSettingsForm(request.POST, request.FILES, instance=user)
+        if form.is_valid():
+            user = form.save()
+            messages.success(request, 'Settings saved successfully.')
+            response = redirect('accounts:settings')
+            # Persist theme choice to a cookie so non-auth pages (login) can also pick it up.
+            try:
+                response.set_cookie('site_theme', user.theme or 'light', max_age=30*24*3600)
+            except Exception:
+                pass
+            return response
+    else:
+        form = UserSettingsForm(instance=user)
+
+    return render(request, 'accounts/settings.html', {"user": user, 'form': form})
+
+
+@login_required
+def delete_account(request):
+    user = request.user
+    if request.method == 'POST':
+        # Soft-delete: mark inactive and logout
+        user.is_active = False
+        user.save()
+        logout(request)
+        messages.success(request, 'Your account has been deactivated.')
+        return redirect('accounts:home')
+
+    return render(request, 'accounts/confirm_delete.html', {"user": user})
+
+
+@login_required
+def remove_profile_picture(request):
+    user = request.user
+    if request.method != 'POST':
+        return HttpResponseForbidden()
+
+    if user.profile_picture:
+        user.profile_picture.delete(save=False)
+        user.profile_picture = None
+        user.save()
+        messages.success(request, 'Profile picture removed.')
+
+    return redirect('accounts:settings')
+
+
+# def viewAsignments(request):
+#     return render(request, 'accounts/viewAssignments.html')
+
+
+
+
+def submitassignment(request, pk):
+    # Get the assignment instance
+    assignment = AssignmentModal.objects.get(id=pk)
+    form=AssignmentSubmissionForm()
+
+    if request.method == "POST":
+        form = AssignmentSubmissionForm(request.POST, request.FILES)
+        if form.is_valid():
+            submission = form.save(commit=False)
+            submission.intern = request.user           # save logged-in user
+            submission.assignment = assignment   
+            assignment.is_submitted =True      # save the assignment
+            submission.save()
+
+            messages.success(request, "Assignment submitted successfully.")
+            return redirect('accounts:dashboard')
+        else:
+            messages.error(request, "Error submitting your assignment.")
+    else:
+        form = AssignmentSubmissionForm()
+
+    context = {
+        "form": form,
+    }
+    return render(request, "accounts/submit_assignment.html", context)

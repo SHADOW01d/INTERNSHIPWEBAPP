@@ -2,6 +2,8 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.conf import settings
 
+from elogbook.apps.assignments.models import AssignmentModal
+
 class User(AbstractUser):
     class Role(models.TextChoices):
         ADMIN = 'ADMIN', 'Administrator'
@@ -66,6 +68,9 @@ class Supervisor(models.Model):
 
 
 class Intern(models.Model):
+    # user = models.ForeignKey(User,
+    # on_delete=models.SET_NULL, 
+    # )
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE, 
@@ -95,4 +100,16 @@ class Intern(models.Model):
         verbose_name_plural = "Interns"
 
     def __str__(self):
-        return f"{self.user.get_full_name()} - {self.registration_number}"
+        return self.user.username if self.user else "No User"
+
+
+
+class SubmittedAssignment(models.Model):
+    intern = models.ForeignKey(User, on_delete=models.CASCADE, related_name='submitted_assignments')
+    assignment = models.ForeignKey(AssignmentModal, on_delete=models.CASCADE, related_name='submissions')
+    comments = models.TextField(blank=True, null=True)
+    submission_file = models.FileField(upload_to='submitted_assignments/')
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Submission for {self.assignment.title} at {self.submitted_at}"

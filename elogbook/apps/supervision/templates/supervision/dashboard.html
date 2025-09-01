@@ -9,6 +9,12 @@
 <div class="row">
 
 
+    <!-- Button trigger modal -->
+
+
+
+
+    <!-- Welcome Card -->
     <div class="col-12 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -57,7 +63,6 @@
         </div>
     </div>
     
-
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -73,7 +78,7 @@
             </div>
         </div>
     </div>
-    
+
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -89,7 +94,7 @@
             </div>
         </div>
     </div>
-    
+
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -108,134 +113,225 @@
 </div>
 
 <div class="row">
+
+
+    <!-- <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#exampleModal">
+  Launch demo modal
+</button> -->
+
+    <!-- Modal -->
+    <div class="modal fade" id="exampleModal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h1 class="modal-title fs-5" id="exampleModalLabel">Add Assignments</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form method="post" action="">
+                        {% csrf_token %}
+                        {{ assignmentForm.as_p }}
+                        <button type="submit" class="btn btn-primary">Create Assignment</button>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- My Interns Section -->
     <div class="col-lg-8 mb-4">
         <div class="card card-modern border-0">
             <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">My Interns</h5>
-                <span class="badge bg-primary">{{ total_interns }} assigned</span>
+                <h5 class="mb-0">Recent Interns</h5>
+                <a href="#" class="btn btn-sm btn-outline-primary">View All</a>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>University</th>
+                                    <th>Course</th>
+                                    <th>Progress</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for intern in recent_interns %}
+                                <tr>
+                                    <td>{{ intern.user.get_full_name }}</td>
+                                    <td>{{ intern.university.name }}</td>
+                                    <td>{{ intern.course }}</td>
+                                    <td>
+                                        <div class="progress" style="height: 8px;">
+                                            <div class="progress-bar bg-info" role="progressbar"
+                                                style="width: {{ intern.progress }}%;"
+                                                aria-valuenow="{{ intern.progress }}" aria-valuemin="0"
+                                                aria-valuemax="100"></div>
+                                        </div>
+                                        <small>{{ intern.progress }}%</small>
+                                    </td>
+                                    <td>
+                                        <span
+                                            class="badge bg-{% if intern.status == 'active' %}success{% else %}warning{% endif %}">
+                                            {{ intern.status|title }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <a href="{% url 'supervision:intern_detail' intern.id %}"
+                                            class="btn btn-sm btn-outline-primary">View</a>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted">No interns assigned</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>Registration Number</th>
-                                <th>Course</th>
-                                <th>University</th>
-                                <th>Year</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for intern in recent_interns %}
-                            <tr>
-                                <td>
-                                    <strong>{{ intern.user.get_full_name|default:intern.user.username }}</strong>
-                                </td>
-                                <td>{{ intern.registration_number }}</td>
-                                <td>{{ intern.course_name }}</td>
-                                <td>{{ intern.university.name|default:"N/A" }}</td>
-                                <td>Year {{ intern.year_of_study }}</td>
-                                <td>
-                                    <div class="btn-group">
-                                        <a href="{% url 'notifications:chat' intern.user.id %}" class="btn btn-sm btn-primary" title="Message Intern">
-                                            <i class="bi bi-chat"></i>
-                                        </a>
-                                        <a href="#" class="btn btn-sm btn-outline-secondary" title="View Profile">
-                                            <i class="bi bi-person"></i>
-                                        </a>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="6" class="text-center text-muted py-4">
-                                    <i class="bi bi-people display-4 d-block mb-2"></i>
-                                    <p>No interns assigned to you yet</p>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+            <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Submited Tasks</h5>
+                <!-- <a href="#" class="btn btn-sm btn-outline-primary">View All</a> -->
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Intern</th>
+                                    <th>comment</th>
+                                    <!-- <th>Status</th> -->
+                                    <th>file</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sub in submission %}
+                                <tr>
+                                    <td>{{ sub.assignment}}</td>
+                                    <td>{{ sub.intern}}</td>
+                                    <td>{{ sub.comments }}</td>
+                                    <!-- <td>
+                                        <span class="badge bg-{% if sub.status == 'approved' %}success{% else %}warning{% endif %}">
+                                            {{ sub.status }}
+                                        </span>
+                                    </td> -->
+                                    <td>
+                                        {% if sub.submission_file %}
+                                        <a href="{{ sub.submission_file.url }}" download
+                                            class="btn btn-sm btn-outline-primary">Download</a>
+                                        {% else %}
+                                        <span class="text-muted">No file</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a href="{% url 'supervision:view_submittedTask' sub.id %}" 
+                                            class="btn btn-sm btn-outline-primary">View</a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <!-- Recent Activities -->
+            <div class="card card-modern border-0 mt-4">
+                <div class="card-header bg-white border-0 py-3">
+                    <h5 class="mb-0">Recent Activities</h5>
+                </div>
+                <div class="card-body">
+                    <ul class="list-group list-group-flush">
+                        {% for activity in recent_activities %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="bi {{ activity.icon }} me-2"></i>
+                                <span>{{ activity.description }}</span>
+                            </div>
+                            <small class="text-muted">{{ activity.timestamp|timesince }} ago</small>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted">No recent activities</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+
+
+        </div>
+
+        <div class="col-lg-4 mb-4">
+            <!-- Pending Tasks -->
+            <div class="card card-modern border-0 mb-4">
+                <div class="card-header bg-white border-0 py-3">
+                    <h5 class="mb-0">Pending Approval</h5>
+                </div>
+                <div class="card-body">
+                    <ul class="list-group list-group-flush">
+                        {% for task in pending_tasks %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0">{{ task.intern_name }}</h6>
+                                <small class="text-muted">{{ task.type }} - {{ task.title }}</small>
+                            </div>
+                            <!-- <a href="{% url 'supervision:review_task' task.id %}" -->
+                            class="btn btn-sm btn-outline-primary">Review</a>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted">No pending tasks</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="card card-modern border-0 mb-4">
+                <div class="card-header bg-white border-0 py-3">
+                    <h5 class="mb-0">Quick Actions</h5>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="#" class="btn btn-sm btn-outline-primary">
+                            <button type="button" class="text-primary" data-bs-toggle="modal"
+                                data-bs-target="#exampleModal">
+                                <i class="bi bi-plus-circle me-2"></i>Create Assignment
+                            </button>
+                            <!-- <i class="bi bi-plus-circle me-2"></i>Create Assignment -->
+
+                        </a>
+                        <a href="#" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-journal-check me-2"></i>Review Logbooks
+                        </a>
+                        <a href="#" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-file-text me-2"></i>Generate Reports
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Department Info -->
+            <div class="card card-modern border-0">
+                <div class="card-header bg-white border-0 py-3">
+                    <h5 class="mb-0">Department Info</h5>
+                </div>
+                <div class="card-body">
+                    <h6>{{ supervisor.department.name }}</h6>
+                    <p class="text-muted small mb-1">
+                        <i class="bi bi-geo-alt me-1"></i>{{ supervisor.department.location }}
+                    </p>
+                    <p class="text-muted small mb-0">
+                        <i class="bi bi-telephone me-1"></i>{{ supervisor.department.phone }}
+                    </p>
                 </div>
             </div>
         </div>
-        
-        <!-- Recent Activities -->
-        <div class="card card-modern border-0 mt-4">
-            <div class="card-header bg-white border-0 py-3">
-                <h5 class="mb-0">Recent Activities</h5>
-            </div>
-            <div class="card-body">
-                <ul class="list-group list-group-flush">
-                    {% for activity in recent_activities %}
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <div>
-                            <i class="bi {{ activity.icon }} me-2"></i>
-                            <span>{{ activity.description }}</span>
-                        </div>
-                        <small class="text-muted">{{ activity.timestamp|timesince }} ago</small>
-                    </li>
-                    {% empty %}
-                    <li class="list-group-item text-center text-muted py-4">
-                        <i class="bi bi-activity display-4 d-block mb-2"></i>
-                        <p>No recent activities</p>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-        </div>
     </div>
-
-    <div class="col-lg-4 mb-4">
-        <!-- Quick Actions -->
-        <div class="card card-modern border-0 mb-4">
-            <div class="card-header bg-white border-0 py-3">
-                <h5 class="mb-0">Quick Actions</h5>
-            </div>
-            <div class="card-body">
-                <div class="d-grid gap-2">
-                    <a href="{% url 'notifications:chat' %}" class="btn btn-sm btn-outline-primary">
-    <i class="bi bi-chat-dots me-2"></i>Message Inbox
-</a>
-
-                        {% if unread_messages > 0 %}
-                        <span class="badge bg-danger ms-2">{{ unread_messages }}</span>
-                        {% endif %}
-                    </a>
-                    <a href="#" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-plus-circle me-2"></i>Create Assignment
-                    </a>
-                    <a href="#" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-file-text me-2"></i>Review Logbooks
-                    </a>
-                    <a href="#" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-graph-up me-2"></i>Generate Reports
-                    </a>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Department Info -->
-        <div class="card card-modern border-0">
-            <div class="card-header bg-white border-0 py-3">
-                <h5 class="mb-0">Department Info</h5>
-            </div>
-            <div class="card-body">
-                <h6>{{ supervisor.department.name }}</h6>
-                <p class="text-muted small mb-1">
-                    <i class="bi bi-geo-alt me-1"></i>{{ supervisor.department.location|default:"Location not specified" }}
-                </p>
-                <p class="text-muted small mb-0">
-                    <i class="bi bi-telephone me-1"></i>{{ supervisor.department.phone|default:"Phone not specified" }}
-                </p>
-                <p class="text-muted small mb-0">
-                    <i class="bi bi-person me-1"></i>{{ supervisor.position|default:"Supervisor" }}
-                </p>
-            </div>
-        </div>
-    </div>
-</div>
-{% endblock %}
+    {% endblock %}
