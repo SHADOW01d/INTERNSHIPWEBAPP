@@ -19,6 +19,8 @@ class User(AbstractUser):
         blank=True, 
         null=True
     )
+    # Theme preference (kept)
+    theme = models.CharField(choices=[('light', 'Light'), ('dark', 'Dark')], default='light', max_length=10)
     is_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -29,7 +31,6 @@ class User(AbstractUser):
         verbose_name_plural = "Users"
 
     def save(self, *args, **kwargs):
-        # Set username from registration number for interns
         if self.role == self.Role.INTERN and not self.username:
             if hasattr(self, 'intern_profile'):
                 self.username = self.intern_profile.registration_number

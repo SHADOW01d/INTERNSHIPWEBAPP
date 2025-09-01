@@ -23,12 +23,15 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
+    'daphne', 
     'django.contrib.staticfiles',
     'elogbook.apps.accounts',
     'elogbook.apps.logbook',
     'elogbook.apps.supervision',
     'elogbook.apps.institutions',
     'elogbook.apps.audit',
+    'channels',
+     
 ]
 
 MIDDLEWARE = [
@@ -54,6 +57,8 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'elogbook.apps.accounts.context_processors.site_theme',
+                'elogbook.apps.notifications.context_processors.unread_messages_count', 
             ],
         },
     },
@@ -68,6 +73,18 @@ DATABASES = {
         'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
+
+
+# Use SQLite for tests to avoid requiring the PostgreSQL user to have CREATEDB permission
+import sys
+if 'test' in sys.argv:
+    DATABASES['default'] = {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'test_db.sqlite3',
+    }
+
+
+
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -112,3 +129,32 @@ AUTH_USER_MODEL = 'accounts.User'
 # Login settings
 LOGIN_REDIRECT_URL = '/accounts/dashboard/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
+ASGI_APPLICATION = "elogbook.asgi.application"
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [("127.0.0.1", 6379)]},
+    }
+}
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'simple': {
+            'format': '[{asctime}] {levelname}: {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple',  
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'DEBUG',
+    },
+}

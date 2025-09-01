@@ -1,4 +1,15 @@
-# Python
+# Python/Django
+*.pyc
+__pycache__/
+*.pyo
+*.pyd
+*.sqlite3
+*.log
+.DS_Store
+.venv/
+.env
+# 
+Python
 __pycache__/
 *.py[cod]
 *.pyo
