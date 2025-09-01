@@ -8,13 +8,7 @@
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
-<div class="alert alert-warning">
-    <strong>Debug - Intern Dashboard:</strong><br>
-    Username: {{ user.username }}<br>
-    Role: {{ user.role }}<br>
-    Has Intern Profile: {{ hasattr.user.intern_profile }}<br>
-    Has Supervisor Profile: {{ hasattr.user.supervisor_profile }}<br>
-</div>
+
 <div class="row">
     <!-- Welcome Card -->
     <div class="col-12 mb-4">
@@ -22,14 +16,14 @@
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <h3 class="card-title mb-1">Welcome back, {{ user.get_full_name }}!</h3>
-                        <p class="text-muted mb-0">Here's what's happening with your internship program today</p>
-                        {% if user.intern_profile.institution %}
-                        <p class="text-muted mb-0">
-                            <i class="bi bi-building me-1"></i>{{ user.intern_profile.institution.name }}
-                            | <i class="bi bi-book me-1"></i>{{ user.intern_profile.course }}
-                        </p>
-                        {% endif %}
+                        <h3 class="card-title mb-1">Welcome back, {{ user.username }}</h3>
+                        {% if user.intern_profile.university %}
+<p class="text-muted mb-0">
+    <i class="bi bi-building me-1"></i>{{ user.intern_profile.university.name }}
+    | <i class="bi bi-book me-1"></i>{{ user.intern_profile.course_name }}
+    | <i class="bi bi-calendar me-1"></i>Year {{ user.intern_profile.year_of_study }}
+</p>
+{% endif %}
                     </div>
                     <div class="text-muted">
                         <i class="bi bi-calendar-event me-2"></i>{{ current_date }}
