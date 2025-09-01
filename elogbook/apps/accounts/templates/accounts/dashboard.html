@@ -8,6 +8,7 @@
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
+
 <div class="row">
     <!-- Welcome Card -->
     <div class="col-12 mb-4">
@@ -15,14 +16,14 @@
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <h3 class="card-title mb-1">Welcome back, {{ user.get_full_name }}!</h3>
-                        <p class="text-muted mb-0">Here's what's happening with your internship program today</p>
-                        {% if user.intern_profile.institution %}
-                        <p class="text-muted mb-0">
-                            <i class="bi bi-building me-1"></i>{{ user.intern_profile.institution.name }}
-                            | <i class="bi bi-book me-1"></i>{{ user.intern_profile.course }}
-                        </p>
-                        {% endif %}
+                        <h3 class="card-title mb-1">Welcome back, {{ user.username }}</h3>
+                        {% if user.intern_profile.university %}
+<p class="text-muted mb-0">
+    <i class="bi bi-building me-1"></i>{{ user.intern_profile.university.name }}
+    | <i class="bi bi-book me-1"></i>{{ user.intern_profile.course_name }}
+    | <i class="bi bi-calendar me-1"></i>Year {{ user.intern_profile.year_of_study }}
+</p>
+{% endif %}
                     </div>
                     <div class="text-muted">
                         <i class="bi bi-calendar-event me-2"></i>{{ current_date }}
@@ -35,7 +36,7 @@
 
 <!-- INTERN DASHBOARD -->
 <div class="row">
-    <!-- Stats Cards -->
+
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -183,34 +184,62 @@
     
     <!-- Supervisor Info & Quick Actions -->
     <div class="col-lg-4 mb-4">
-        <!-- Supervisor Card -->
+        
         <div class="card card-modern border-0 mb-4">
-            <div class="card-header bg-white border-0 py-3">
-                <h5 class="mb-0">My Supervisor</h5>
-            </div>
-            <div class="card-body text-center">
-                <div class="mb-3">
-                    <i class="bi bi-person-badge fs-1 text-primary"></i>
-                </div>
-                {% if supervisor %}
-                    <h5>{{ supervisor.user.get_full_name }}</h5>
-                    <p class="text-muted">{{ supervisor.department.name }}</p>
-                    <p class="text-muted small">
-                        <i class="bi bi-envelope me-1"></i>{{ supervisor.user.email }}
-                    </p>
-                {% else %}
-                    <h5>Not assigned</h5>
-                    <p class="text-muted">No supervisor assigned yet</p>
-                {% endif %}
-                <div class="d-grid gap-2">
-                    <a href="#" class="btn btn-outline-primary btn-sm">
-                        <i class="bi bi-envelope me-1"></i> Send Message
-                    </a>
-                </div>
-            </div>
+    <div class="card-header bg-white border-0 py-3">
+        <h5 class="mb-0">My Supervisor</h5>
+    </div>
+    <div class="card-body text-center">
+        <div class="mb-3">
+            <i class="bi bi-person-badge fs-1 text-primary"></i>
         </div>
         
-        <!-- Quick Actions -->
+        {% if supervisor %}
+            
+            <h5 class="fw-bold">
+                {{ supervisor.user.get_full_name|default:supervisor.user.username }}
+            </h5>
+
+        
+            {% if supervisor.position %}
+                <p class="text-muted mb-1">{{ supervisor.position }}</p>
+            {% endif %}
+
+
+            <p class="text-muted mb-1">
+                {{ supervisor.department.name|default:"No department assigned" }}
+            </p>
+
+            
+            {% if supervisor.user.email %}
+                <p class="text-muted small">
+                    <i class="bi bi-envelope me-1"></i>{{ supervisor.user.email }}
+                </p>
+            {% endif %}
+            
+        
+            <div class="d-grid gap-2">
+                <!-- Chat Message Button -->
+                <a href="{% url 'notifications:chat' supervisor.user.id %}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-chat-dots me-1"></i> Send Message
+                </a>
+                
+        
+                {% if supervisor.user.email %}
+                <a href="mailto:{{ supervisor.user.email }}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-envelope me-1"></i> Send Email
+                </a>
+                {% endif %}
+            </div>
+        {% else %}
+            <h5>Not assigned</h5>
+            <p class="text-muted">No supervisor assigned yet</p>
+        {% endif %}
+    </div>
+</div>
+
+        
+
         <div class="card card-modern border-0 mb-4">
             <div class="card-header bg-white border-0 py-3">
                 <h5 class="mb-0">Quick Actions</h5>

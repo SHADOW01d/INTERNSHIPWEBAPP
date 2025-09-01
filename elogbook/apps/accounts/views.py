@@ -1,10 +1,13 @@
-# elogbook/apps/accounts/views.py
+
 from django.contrib import messages
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from django.contrib.auth import authenticate, login
+from django.db.models import Count, Q
 from django.urls import reverse
+from datetime import timedelta
+from django.http import HttpResponse
 import logging
 
 logger = logging.getLogger(__name__)
@@ -17,12 +20,19 @@ def custom_login(request):
         if user is not None:
             login(request, user)
             
+        
+            role = str(getattr(user, "role", "")).upper()
+            print(f"LOGIN: {user.username}, Role: {role}, Has supervisor: {hasattr(user, 'supervisor_profile')}")
             
-            if hasattr(user, 'supervisor_profile'):
+            
+            if role == "SUPERVISOR" and hasattr(user, "supervisor_profile"):
+                print("→ Redirecting to SUPERVISION dashboard")
                 return redirect('supervision:dashboard')
             elif user.is_staff or user.is_superuser:
+                print("→ Redirecting to ADMIN panel")
                 return redirect('admin:index')  
             else:
+                print("→ Redirecting to ACCOUNTS dashboard")
                 return redirect('accounts:dashboard') 
             
         else:
@@ -45,50 +55,126 @@ def dashboard(request):
     if role == "ADMIN" or user.is_staff or user.is_superuser:
         return redirect("admin:index")
 
-    # Intern UI
     intern_obj = getattr(user, "intern_profile", None)
+    
     context = {
         "user": user,
         "current_date": timezone.now().strftime("%B %d, %Y"),
         "role_name": role,
-        "days_remaining": None,
+        "days_remaining": 0,
         "supervisor": getattr(intern_obj, "supervisor", None) if intern_obj else None,
         "assignment_progress": 0,
         "log_progress": 0,
         "pending_approval": 0,
+        "recent_assignments": [],
+        "recent_activities": [],
+        "pending_reviews_count": 0
     }
 
     if intern_obj:
-        # Internship days remaining
+        today = timezone.now().date()
+        
         if intern_obj.end_date:
-            context["days_remaining"] = (intern_obj.end_date - timezone.now().date()).days
+            days_remaining = (intern_obj.end_date - today).days
+            context["days_remaining"] = max(0, days_remaining)  
 
-        # Assignment progress
-        if hasattr(intern_obj, "assignments"):
-            total = intern_obj.assignments.count()
-            done = intern_obj.assignments.filter(status="completed").count()
-            context["assignment_progress"] = int((done / total) * 100) if total > 0 else 0
+        try:
+            from assignments.models import Assignment  
+            total_assignments = Assignment.objects.filter(intern=intern_obj).count()
+            completed_assignments = Assignment.objects.filter(
+                intern=intern_obj, 
+                status='approved'
+            ).count()
+            
+            if total_assignments > 0:
+                context["assignment_progress"] = int((completed_assignments / total_assignments) * 100)
+            else:
+                context["assignment_progress"] = 0
+                
+            
+            context["recent_assignments"] = Assignment.objects.filter(
+                intern=intern_obj
+            ).order_by('-created_at')[:5]
+            
+        except Exception as e:
+            logger.error(f"Error loading assignments: {e}")
+            context["assignment_progress"] = 0
 
-        # Log progress
-        if hasattr(intern_obj, "logs"):
-            total = intern_obj.logs.count()
-            done = intern_obj.logs.filter(status="completed").count()
-            context["log_progress"] = int((done / total) * 100) if total > 0 else 0
+        
+        try:
+            from logs.models import LogEntry  
+            total_logs = LogEntry.objects.filter(intern=intern_obj).count()
+            approved_logs = LogEntry.objects.filter(
+                intern=intern_obj, 
+                status='approved'
+            ).count()
+            
+            if total_logs > 0:
+                context["log_progress"] = int((approved_logs / total_logs) * 100)
+            else:
+                context["log_progress"] = 0
+                
+        except Exception as e:
+            logger.error(f"Error loading logs: {e}")
+            context["log_progress"] = 0
 
         context["pending_approval"] = max(0, 100 - context["assignment_progress"])
+
+        try:
+            seven_days_ago = today - timedelta(days=7)
+            
+            recent_logs = LogEntry.objects.filter(
+                intern=intern_obj,
+                created_at__gte=seven_days_ago
+            ).order_by('-created_at')[:5]
+            
+            for log in recent_logs:
+                context["recent_activities"].append({
+                    'description': f"Submitted weekly log for week {log.week_number}",
+                    'timestamp': log.created_at,
+                    'icon': 'bi-journal-text'
+                })
+            
+            # Assignment activities
+            recent_assign_activities = Assignment.objects.filter(
+                intern=intern_obj,
+                created_at__gte=seven_days_ago
+            ).order_by('-created_at')[:5]
+            
+            for assignment in recent_assign_activities:
+                action = "submitted" if assignment.status == 'submitted' else "completed"
+                context["recent_activities"].append({
+                    'description': f"{action} assignment: {assignment.title}",
+                    'timestamp': assignment.created_at,
+                    'icon': 'bi-list-task'
+                })
+            
+            context["recent_activities"].sort(key=lambda x: x['timestamp'], reverse=True)
+            context["recent_activities"] = context["recent_activities"][:5]  
+            
+        except Exception as e:
+            logger.error(f"Error loading recent activities: {e}")
+
+        try:
+            pending_assignments = Assignment.objects.filter(
+                intern=intern_obj,
+                status='submitted'
+            ).count()
+            
+            pending_logs = LogEntry.objects.filter(
+                intern=intern_obj,
+                status='submitted'
+            ).count()
+            
+            context["pending_reviews_count"] = pending_assignments + pending_logs
+            
+        except Exception as e:
+            logger.error(f"Error counting pending reviews: {e}")
 
     return render(request, "accounts/dashboard.html", context)
 
 
-@login_required
-def profile(request):
-    if request.method == 'POST':
-        user = request.user
-        user.first_name = request.POST.get('first_name', user.first_name)
-        user.last_name = request.POST.get('last_name', user.last_name)
-        user.email = request.POST.get('email', user.email)
-        user.save()
-        messages.success(request, 'Your profile has been updated successfully!')
-        return redirect('accounts:profile')
 
-    return render(request, 'accounts/profile.html', {"user": request.user})
+def profile(request):
+    """Temporary placeholder for profile page"""
+    return HttpResponse("Profile page coming soon!")

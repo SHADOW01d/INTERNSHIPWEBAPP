@@ -1,10 +1,9 @@
 import json
 from django.db import models
 from django.utils import timezone
-from django.conf import settings  # Add this import
+from django.conf import settings  
 
 class AuditLog(models.Model):
-    # Action types
     class ActionType(models.TextChoices):
         USER_CREATED = 'USER_CREATED', 'User Created'
         USER_UPDATED = 'USER_UPDATED', 'User Updated'
@@ -19,9 +18,8 @@ class AuditLog(models.Model):
         LOGOUT = 'LOGOUT', 'User Logout'
         PASSWORD_CHANGE = 'PASSWORD_CHANGE', 'Password Changed'
     
-    # Use string reference instead of direct import
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,  # This references your custom user model
+        settings.AUTH_USER_MODEL,  
         on_delete=models.SET_NULL, 
         null=True, 
         related_name='audit_logs'

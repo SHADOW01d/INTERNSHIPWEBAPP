@@ -10,4 +10,4 @@ class AuditLogAdmin(admin.ModelAdmin):
     list_per_page = 50
     
     def has_add_permission(self, request):
-        return False  # Audit logs should only be created programmatically
+        return False  
