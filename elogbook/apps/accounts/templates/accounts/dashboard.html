@@ -9,6 +9,48 @@
 
 {% block content %}
 <div class="row">
+
+
+    <!-- Button trigger modal -->
+    <!-- <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#exampleModal">
+  Launch demo modal
+</button> -->
+
+    <!-- Modal -->
+
+    <!-- <div class="modal fade" id="exampleModal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h1 class="modal-title fs-5" id="exampleModalLabel">Modal title</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="assignmentsSubmitForm" action="{% url 'accounts:dashboard' %}
+" method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label for="assignmentFile" class="form-label">Upload Assignment</label>
+                            <input class="form-control" type="file" id="assignmentFile" name="assignment_file" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="comments" class="form-label">Comments (optional)</label>
+                            <textarea class="form-control" id="comments" name="comments" rows="3"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Submit Assignment</button>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary">Save changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+ -->
+
+
+
     <!-- Welcome Card -->
     <div class="col-12 mb-4">
         <div class="card card-modern border-0">
@@ -51,7 +93,7 @@
             </div>
         </div>
     </div>
-    
+
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -67,7 +109,7 @@
             </div>
         </div>
     </div>
-    
+
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -83,7 +125,7 @@
             </div>
         </div>
     </div>
-    
+
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -113,17 +155,21 @@
                     <div class="col-md-6">
                         <h6>Weekly Logs</h6>
                         <div class="progress mb-3" style="height: 12px;">
-                            <div class="progress-bar bg-info" role="progressbar" style="width: {{ log_progress }}%;" aria-valuenow="{{ log_progress }}" aria-valuemin="0" aria-valuemax="100">{{ log_progress }}%</div>
+                            <div class="progress-bar bg-info" role="progressbar" style="width: {{ log_progress }}%;"
+                                aria-valuenow="{{ log_progress }}" aria-valuemin="0" aria-valuemax="100">{{ log_progress
+                                }}%</div>
                         </div>
                     </div>
                     <div class="col-md-6">
                         <h6>Assignments</h6>
                         <div class="progress mb-3" style="height: 12px;">
-                            <div class="progress-bar bg-info" role="progressbar" style="width: {{ assignment_progress }}%;" aria-valuenow="{{ assignment_progress }}" aria-valuemin="0" aria-valuemax="100">{{ assignment_progress }}%</div>
+                            <div class="progress-bar bg-info" role="progressbar"
+                                style="width: {{ assignment_progress }}%;" aria-valuenow="{{ assignment_progress }}"
+                                aria-valuemin="0" aria-valuemax="100">{{ assignment_progress }}%</div>
                         </div>
                     </div>
                 </div>
-                
+
                 <!-- Recent Assignments -->
                 <h6 class="mt-4">Recent Assignments</h6>
                 <div class="table-responsive">
@@ -137,18 +183,20 @@
                             </tr>
                         </thead>
                         <tbody>
-                            {% for assignment in recent_assignments %}
+                            {% for assignment in internloged %}
                             <tr>
                                 <td>{{ assignment.title }}</td>
-                                <td>{{ assignment.due_date|date:"M d, Y" }}</td>
+                                <td>{{ assignment.deadline|date:"M d, Y" }}</td>
                                 <td>
-                                    <span class="badge bg-{% if assignment.status == 'completed' %}success{% elif assignment.status == 'pending' %}warning{% else %}secondary{% endif %}">
+                                    <span
+                                        class="badge bg-{% if assignment.status == 'completed' %}success{% elif assignment.status == 'pending' %}warning{% else %}secondary{% endif %}">
                                         {{ assignment.status|title }}
                                     </span>
                                 </td>
                                 <td>
                                     {% if assignment.status != 'completed' %}
-                                    <a href="#" class="btn btn-sm btn-outline-primary">Submit</a>
+
+                                    <a href="{% url 'accounts:submitassignment' assignment.id %}" class="btn btn-sm btn-outline-primary">Submit</a>
                                     {% else %}
                                     <a href="#" class="btn btn-sm btn-outline-secondary">View</a>
                                     {% endif %}
@@ -162,7 +210,7 @@
                         </tbody>
                     </table>
                 </div>
-                
+
                 <h6 class="mt-4">Recent Activities</h6>
                 <ul class="list-group list-group-flush">
                     {% for activity in recent_activities %}
@@ -180,7 +228,7 @@
             </div>
         </div>
     </div>
-    
+
     <!-- Supervisor Info & Quick Actions -->
     <div class="col-lg-4 mb-4">
         <!-- Supervisor Card -->
@@ -193,14 +241,14 @@
                     <i class="bi bi-person-badge fs-1 text-primary"></i>
                 </div>
                 {% if supervisor %}
-                    <h5>{{ supervisor.user.get_full_name }}</h5>
-                    <p class="text-muted">{{ supervisor.department.name }}</p>
-                    <p class="text-muted small">
-                        <i class="bi bi-envelope me-1"></i>{{ supervisor.user.email }}
-                    </p>
+                <h5>{{ supervisor.user.get_full_name }}</h5>
+                <p class="text-muted">{{ supervisor.department.name }}</p>
+                <p class="text-muted small">
+                    <i class="bi bi-envelope me-1"></i>{{ supervisor.user.email }}
+                </p>
                 {% else %}
-                    <h5>Not assigned</h5>
-                    <p class="text-muted">No supervisor assigned yet</p>
+                <h5>Not assigned</h5>
+                <p class="text-muted">No supervisor assigned yet</p>
                 {% endif %}
                 <div class="d-grid gap-2">
                     <a href="#" class="btn btn-outline-primary btn-sm">
@@ -209,7 +257,7 @@
                 </div>
             </div>
         </div>
-        
+
         <!-- Quick Actions -->
         <div class="card card-modern border-0 mb-4">
             <div class="card-header bg-white border-0 py-3">
@@ -229,7 +277,7 @@
                 </div>
             </div>
         </div>
-        
+
         <!-- Institution Info -->
         {% if user.intern_profile.institution %}
         <div class="card card-modern border-0">
@@ -249,4 +297,5 @@
         {% endif %}
     </div>
 </div>
+
 {% endblock %}

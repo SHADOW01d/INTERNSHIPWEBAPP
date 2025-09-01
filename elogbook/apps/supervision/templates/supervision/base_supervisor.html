@@ -232,7 +232,7 @@
                         
                         <!-- Assignment Management -->
                         <li class="nav-item">
-                            <a class="nav-link {% if 'assignment' in request.resolver_match.url_name %}active{% endif %}">
+                            <a href="" class="nav-link {% if 'assignment' in request.resolver_match.url_name %}active{% endif %}">
                                 <i class="bi bi-list-task"></i> Assignments
                             </a>
                         </li>
@@ -296,7 +296,7 @@
                         </a>
                         {% elif request.resolver_match.url_name == 'assignment_list' %}
                         <a href="{% url 'supervision:create_assignment' %}" class="btn btn-supervisor">
-                            <i class="bi bi-plus-circle me-1"></i> Create Assignment
+                            <!-- <i class="bi bi-plus-circle me-1"></i> Create Assignment -->
                         </a>
                         {% endif %}
                     </div>

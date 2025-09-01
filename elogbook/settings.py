@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-b3dd*)i3txdng^7f9fup+a1o4fin$d*ga*9jyqqcir#50y@juy
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
 
 # Application definition
@@ -61,39 +61,16 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'elogbook.urls'
 
-TEMPLATES = [
-    {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates'],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
-            ],
-        },
-    },
-]
-
-WSGI_APPLICATION = 'elogbook.wsgi.application'
-
-
-# Database
-# https://docs.djangoproject.com/en/5.2/ref/settings/#databases
-
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'internlogdb',
         'USER': 'internuser',
         'PASSWORD': '123qwe123',
-        'HOST': 'localhost', 
-        'PORT': '5432',       
+        'HOST': 'localhost',
+        'PORT': '5432',
     }
 }
-
-
 
 
 # Password validation
@@ -156,3 +133,19 @@ LOGOUT_REDIRECT_URL = '/admin/login/'
 BOOTSTRAP5 = {
     'include_jquery': True,
 }
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [BASE_DIR / 'templates'],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.debug',
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]

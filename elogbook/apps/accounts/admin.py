@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User, Supervisor, Intern
-
+from .models import SubmittedAssignment
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     list_display = ('username', 'email', 'first_name', 'last_name', 'role', 'is_active', 'is_staff', 'date_joined')
@@ -33,3 +33,6 @@ class InternAdmin(admin.ModelAdmin):
     search_fields = ('user__first_name', 'user__last_name', 'registration_number', 'course_name')
     list_per_page = 20
     autocomplete_fields = ('user', 'university', 'supervisor')
+
+
+admin.site.register(SubmittedAssignment)
