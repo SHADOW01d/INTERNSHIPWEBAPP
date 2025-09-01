@@ -19,6 +19,8 @@ class User(AbstractUser):
         blank=True, 
         null=True
     )
+    # Theme preference (kept)
+    theme = models.CharField(choices=[('light', 'Light'), ('dark', 'Dark')], default='light', max_length=10)
     is_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

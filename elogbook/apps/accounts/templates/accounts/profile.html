@@ -17,6 +17,15 @@
                 <h5 class="mb-0">Personal Information</h5>
             </div>
             <div class="card-body">
+                <div class="text-center mb-4">
+                    {% if user.profile_picture %}
+                        <img src="{{ user.profile_picture.url }}" alt="Profile picture" class="rounded-circle" width="120" height="120">
+                    {% else %}
+                        <i class="bi bi-person-circle" style="font-size:96px;color:#6c757d"></i>
+                    {% endif %}
+                    <h6 class="mt-2">{{ user.get_full_name|default:user.username }}</h6>
+                    <p class="text-muted">{{ user.role|default:'User' }}</p>
+                </div>
                 <div class="mb-3">
                     <label class="form-label fw-bold">Full Name</label>
                     <p class="form-control-static">{{ user.get_full_name }}</p>
@@ -24,6 +33,10 @@
                 <div class="mb-3">
                     <label class="form-label fw-bold">Email</label>
                     <p class="form-control-static">{{ user.email }}</p>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Phone</label>
+                    <p class="form-control-static">{{ user.phone_number|default:'Not provided' }}</p>
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-bold">Username</label>
@@ -78,7 +91,7 @@
                 <hr class="my-4">
                 
                 <h6 class="mb-3">Change Password</h6>
-                <a href="{% url 'password_change' %}" class="btn btn-outline-primary">
+                <a href="{% url 'accounts:password_change' %}" class="btn btn-outline-primary">
                     Change Password
                 </a>
             </div>

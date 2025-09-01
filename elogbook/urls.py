@@ -1,6 +1,8 @@
 # elogbook/urls.py - UPDATE TO INCLUDE WebSocket TEST ROUTE
 from django.contrib import admin
 from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
 from elogbook.apps.accounts.views import home
 from django.http import HttpResponse
 
@@ -18,3 +20,6 @@ urlpatterns = [
     # Add a test HTTP route to check if WebSocket pattern works
     path('ws/chat/<int:user_id>/', websocket_test, name='websocket_test'),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

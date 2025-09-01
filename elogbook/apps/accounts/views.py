@@ -8,7 +8,10 @@ from django.db.models import Count, Q
 from django.urls import reverse
 from datetime import timedelta
 from django.http import HttpResponse
+from .forms import UserSettingsForm
 import logging
+from django.contrib.auth import logout
+from django.http import HttpResponseForbidden
 
 logger = logging.getLogger(__name__)
 
@@ -176,5 +179,64 @@ def dashboard(request):
 
 
 def profile(request):
-    """Temporary placeholder for profile page"""
-    return HttpResponse("Profile page coming soon!")
+    if request.method == 'POST':
+        user = request.user
+        user.first_name = request.POST.get('first_name', user.first_name)
+        user.last_name = request.POST.get('last_name', user.last_name)
+        user.email = request.POST.get('email', user.email)
+        user.save()
+        messages.success(request, 'Your profile has been updated successfully!')
+        return redirect('accounts:profile')
+
+    return render(request, 'accounts/profile.html', {"user": request.user})
+
+
+@login_required
+def settings(request):
+    user = request.user
+
+    if request.method == 'POST':
+        form = UserSettingsForm(request.POST, request.FILES, instance=user)
+        if form.is_valid():
+            user = form.save()
+            messages.success(request, 'Settings saved successfully.')
+            response = redirect('accounts:settings')
+            # Persist theme choice to a cookie so non-auth pages (login) can also pick it up.
+            try:
+                response.set_cookie('site_theme', user.theme or 'light', max_age=30*24*3600)
+            except Exception:
+                pass
+            return response
+    else:
+        form = UserSettingsForm(instance=user)
+
+    return render(request, 'accounts/settings.html', {"user": user, 'form': form})
+
+
+@login_required
+def delete_account(request):
+    user = request.user
+    if request.method == 'POST':
+        # Soft-delete: mark inactive and logout
+        user.is_active = False
+        user.save()
+        logout(request)
+        messages.success(request, 'Your account has been deactivated.')
+        return redirect('accounts:home')
+
+    return render(request, 'accounts/confirm_delete.html', {"user": user})
+
+
+@login_required
+def remove_profile_picture(request):
+    user = request.user
+    if request.method != 'POST':
+        return HttpResponseForbidden()
+
+    if user.profile_picture:
+        user.profile_picture.delete(save=False)
+        user.profile_picture = None
+        user.save()
+        messages.success(request, 'Profile picture removed.')
+
+    return redirect('accounts:settings')
