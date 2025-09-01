@@ -2,10 +2,6 @@
 
 {% block title %}Supervisor Dashboard - E-Logbook{% endblock %}
 
-{% block breadcrumb_items %}
-<li class="breadcrumb-item"><a href="{% url 'accounts:dashboard' %}">Home</a></li>
-<li class="breadcrumb-item active" aria-current="page">Supervisor Dashboard</li>
-{% endblock %}
 
 {% block page_title %}Supervisor Dashboard{% endblock %}
 
@@ -40,8 +36,17 @@
     </div>
 </div>
 
+<div class="alert alert-info">
+    <strong>Debug Info:</strong><br>
+    Username: {{ user.username }}<br>
+    Role: {{ user.role }}<br>
+    Has Supervisor Profile: {{ hasattr.user.supervisor_profile }}<br>
+    Supervisor: {{ supervisor.user.username }}<br>
+</div>
+
 <div class="row">
-    <!-- Stats Cards -->
+    
+
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -57,7 +62,7 @@
             </div>
         </div>
     </div>
-
+    
     <div class="col-xl-3 col-md-6 mb-4">
         <div class="card card-modern border-0">
             <div class="card-body">
@@ -136,7 +141,7 @@
         </div>
     </div>
 
-    <!-- Recent Interns -->
+    <!-- My Interns Section -->
     <div class="col-lg-8 mb-4">
         <div class="card card-modern border-0">
             <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">

@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User, Supervisor, Intern
+from elogbook.apps.institutions.models import Institution, Department
 from .models import SubmittedAssignment
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
@@ -23,7 +24,8 @@ class SupervisorAdmin(admin.ModelAdmin):
     list_filter = ('department', 'department__institution')
     search_fields = ('user__first_name', 'user__last_name', 'staff_id', 'department__name')
     list_per_page = 20
-    autocomplete_fields = ('user', 'department')
+    # Use model references instead of strings
+    autocomplete_fields = ['user', 'department']
 
 
 @admin.register(Intern)
@@ -32,7 +34,8 @@ class InternAdmin(admin.ModelAdmin):
     list_filter = ('university', 'course_name', 'year_of_study', 'supervisor')
     search_fields = ('user__first_name', 'user__last_name', 'registration_number', 'course_name')
     list_per_page = 20
-    autocomplete_fields = ('user', 'university', 'supervisor')
+    # Use model references instead of strings
+    autocomplete_fields = ['user', 'university', 'supervisor']
 
 
 admin.site.register(SubmittedAssignment)
