@@ -11,6 +11,8 @@ urlpatterns = [
     path('profile/', views.profile, name='profile'),
     path('settings/', views.settings, name='settings'),
     path('dashboard/', views.dashboard, name='dashboard'),
+    path('dashboard-data/', views.dashboard_data, name='dashboard_data'),
+    path('help/', views.help_center, name='help'),
 
     # Authentication helpers
     path('logout/', auth_views.LogoutView.as_view(next_page='accounts:home'), name='logout'),

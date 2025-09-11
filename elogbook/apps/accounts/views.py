@@ -1,4 +1,3 @@
-
 from django.contrib import messages
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
@@ -15,8 +14,8 @@ from django.contrib.auth import logout
 from django.http import HttpResponseForbidden
 
 # FIXED: Import from the correct app
-from elogbook.apps.logbook.models import LogbookTemplate, StudentLogbook
-from  elogbook.apps.assignments.forms import AssignmentCreateForm
+from elogbook.apps.logbook.models import LogbookTemplate, StudentLogbook, VirtualLogbook
+from elogbook.apps.assignments.forms import AssignmentCreateForm
 from .forms import AssignmentSubmissionForm
 
 logger = logging.getLogger(__name__)
@@ -29,10 +28,8 @@ def custom_login(request):
         if user is not None:
             login(request, user)
             
-        
             role = str(getattr(user, "role", "")).upper()
             print(f"LOGIN: {user.username}, Role: {role}, Has supervisor: {hasattr(user, 'supervisor_profile')}")
-            
             
             if role == "SUPERVISOR" and hasattr(user, "supervisor_profile"):
                 print("→ Redirecting to SUPERVISION dashboard")
@@ -55,31 +52,27 @@ def home(request):
 
 @login_required
 def dashboard(request):
-
-    intern_obj = getattr(request.user, "intern_profile", None)
-    internLoged = AssignmentModal.objects.filter(intern=intern_obj) if intern_obj else AssignmentModal.objects.none()
-    # user = request.user
-    # role = str(getattr(user, "role", "")).upper()
-
-    # if role == "SUPERVISOR" and hasattr(user, "supervisor_profile"):
-    #     return redirect("supervision:dashboard")
-
-    # if role == "ADMIN" or user.is_staff or user.is_superuser:
-    #     return redirect("admin:index")
-
+    user = request.user  # Define user variable
     intern_obj = getattr(user, "intern_profile", None)
-    
+    internLoged = AssignmentModal.objects.filter(intern=intern_obj) if intern_obj else AssignmentModal.objects.none()
+
     # Add logbook data
     recent_logbooks = StudentLogbook.objects.filter(
         student=user
     ).select_related('template').order_by('-updated_at')[:5]
     
-    # Calculate logbook statistics
-    total_weeks = 12  # Example: 12-week internship
-    completed_logbooks = StudentLogbook.objects.filter(
-        student=user,
-        status='approved'
-    ).count()
+    # Calculate logbook statistics using virtual logbook
+    total_weeks = 8  # Example: 8-week internship
+    completed_logbooks = 0
+    
+    # Get virtual logbook progress if intern exists
+    if intern_obj:
+        try:
+            virtual_logbook = VirtualLogbook.objects.get(intern=intern_obj)
+            completed_logbooks = virtual_logbook.get_approved_weeks().count()
+        except VirtualLogbook.DoesNotExist:
+            completed_logbooks = 0
+    
     in_progress_logbooks = StudentLogbook.objects.filter(
         student=user,
         status='draft'
@@ -93,16 +86,16 @@ def dashboard(request):
     logbook_progress = min(100, int((completed_logbooks / total_weeks) * 100)) if total_weeks > 0 else 0
 
     context = {
-        "internloged":internLoged,
+        "internloged": internLoged,
         'assignmentsSubmitForm': AssignmentCreateForm,
-        # "user": user,
-        # "current_date": timezone.now().strftime("%B %d, %Y"),
-        # "role_name": role,
-        # "days_remaining": 0,
-        # "supervisor": getattr(intern_obj, "supervisor", None) if intern_obj else None,
-        # "assignment_progress": 0,
-        # "log_progress": 0,
-        # "pending_approval": 0,
+        "user": user,
+        "current_date": timezone.now().strftime("%B %d, %Y"),
+        "role_name": str(getattr(user, "role", "")).upper(),
+        "days_remaining": 0,
+        "supervisor": getattr(intern_obj, "supervisor", None) if intern_obj else None,
+        "assignment_progress": 0,
+        "log_progress": 0,
+        "pending_approval": 0,
         "recent_assignments": [],
         "recent_activities": [],
         "pending_reviews_count": 0,
@@ -121,14 +114,28 @@ def dashboard(request):
         
         if intern_obj.end_date:
             days_remaining = (intern_obj.end_date - today).days
-            context["days_remaining"] = max(0, days_remaining)  
+            context["days_remaining"] = max(0, days_remaining)
+            
+            # Calculate weeks remaining based on virtual logbook uploads
+            total_weeks = 8
+            try:
+                virtual_logbook = VirtualLogbook.objects.get(intern=intern_obj)
+                uploaded_weeks = virtual_logbook.get_approved_weeks().count()
+                weeks_remaining = max(0, total_weeks - uploaded_weeks)
+            except VirtualLogbook.DoesNotExist:
+                weeks_remaining = total_weeks
+            context["weeks_remaining"] = weeks_remaining  
 
         try:
-            from assignments.models import Assignment  
+            from elogbook.apps.assignments.models import Assignment  
             total_assignments = Assignment.objects.filter(intern=intern_obj).count()
             completed_assignments = Assignment.objects.filter(
                 intern=intern_obj, 
                 status='approved'
+            ).count()
+            submitted_assignments = Assignment.objects.filter(
+                intern=intern_obj, 
+                status__in=['submitted', 'approved']
             ).count()
             
             if total_assignments > 0:
@@ -136,6 +143,9 @@ def dashboard(request):
             else:
                 context["assignment_progress"] = 0
                 
+            # Add assignment counts for the new display
+            context["completed_assignments_count"] = submitted_assignments
+            context["total_assignments_count"] = total_assignments
             
             context["recent_assignments"] = Assignment.objects.filter(
                 intern=intern_obj
@@ -144,18 +154,23 @@ def dashboard(request):
         except Exception as e:
             logger.error(f"Error loading assignments: {e}")
             context["assignment_progress"] = 0
+            context["completed_assignments_count"] = 0
+            context["total_assignments_count"] = 0
 
-        
         try:
-            from logs.models import LogEntry  
-            total_logs = LogEntry.objects.filter(intern=intern_obj).count()
-            approved_logs = LogEntry.objects.filter(
-                intern=intern_obj, 
-                status='approved'
-            ).count()
-            
-            if total_logs > 0:
-                context["log_progress"] = int((approved_logs / total_logs) * 100)
+            # Calculate log progress based on virtual logbook activities
+            if intern_obj:
+                virtual_logbook = VirtualLogbook.objects.filter(intern=intern_obj).first()
+                if virtual_logbook:
+                    total_activities = virtual_logbook.activities.count()
+                    approved_activities = virtual_logbook.activities.filter(is_approved=True).count()
+                    
+                    if total_activities > 0:
+                        context["log_progress"] = int((approved_activities / total_activities) * 100)
+                    else:
+                        context["log_progress"] = 0
+                else:
+                    context["log_progress"] = 0
             else:
                 context["log_progress"] = 0
                 
@@ -163,24 +178,29 @@ def dashboard(request):
             logger.error(f"Error loading logs: {e}")
             context["log_progress"] = 0
 
-    #     context["pending_approval"] = max(0, 100 - context["assignment_progress"])
+        context["pending_approval"] = max(0, 100 - context["assignment_progress"])
 
         try:
             seven_days_ago = today - timedelta(days=7)
             
-            recent_logs = LogEntry.objects.filter(
-                intern=intern_obj,
-                created_at__gte=seven_days_ago
-            ).order_by('-created_at')[:5]
-            
-            for log in recent_logs:
-                context["recent_activities"].append({
-                    'description': f"Submitted weekly log for week {log.week_number}",
-                    'timestamp': log.created_at,
-                    'icon': 'bi-journal-text'
-                })
+            # Virtual logbook activities
+            if intern_obj:
+                virtual_logbook = VirtualLogbook.objects.filter(intern=intern_obj).first()
+                if virtual_logbook:
+                    recent_activities = virtual_logbook.activities.filter(
+                        created_at__gte=seven_days_ago
+                    ).order_by('-created_at')[:5]
+                    
+                    for activity in recent_activities:
+                        status = "approved" if activity.is_approved else "submitted"
+                        context["recent_activities"].append({
+                            'description': f"Logbook activity {status}: {activity.description[:50]}...",
+                            'timestamp': activity.created_at,
+                            'icon': 'bi-journal-text'
+                        })
             
             # Assignment activities
+            from elogbook.apps.assignments.models import Assignment
             recent_assign_activities = Assignment.objects.filter(
                 intern=intern_obj,
                 created_at__gte=seven_days_ago
@@ -201,66 +221,18 @@ def dashboard(request):
             logger.error(f"Error loading recent activities: {e}")
 
         try:
+            from elogbook.apps.assignments.models import Assignment
             pending_assignments = Assignment.objects.filter(
                 intern=intern_obj,
                 status='submitted'
             ).count()
             
-            pending_logs = LogEntry.objects.filter(
-                intern=intern_obj,
-                status='submitted'
-            ).count()
-            
-            context["pending_reviews_count"] = pending_assignments + pending_logs
-            
-        except Exception as e:
-            logger.error(f"Error counting pending reviews: {e}")
-
-        try:
-            seven_days_ago = today - timedelta(days=7)
-            
-            recent_logs = LogEntry.objects.filter(
-                intern=intern_obj,
-                created_at__gte=seven_days_ago
-            ).order_by('-created_at')[:5]
-            
-            for log in recent_logs:
-                context["recent_activities"].append({
-                    'description': f"Submitted weekly log for week {log.week_number}",
-                    'timestamp': log.created_at,
-                    'icon': 'bi-journal-text'
-                })
-            
-            # Assignment activities
-            recent_assign_activities = Assignment.objects.filter(
-                intern=intern_obj,
-                created_at__gte=seven_days_ago
-            ).order_by('-created_at')[:5]
-            
-            for assignment in recent_assign_activities:
-                action = "submitted" if assignment.status == 'submitted' else "completed"
-                context["recent_activities"].append({
-                    'description': f"{action} assignment: {assignment.title}",
-                    'timestamp': assignment.created_at,
-                    'icon': 'bi-list-task'
-                })
-            
-            context["recent_activities"].sort(key=lambda x: x['timestamp'], reverse=True)
-            context["recent_activities"] = context["recent_activities"][:5]  
-            
-        except Exception as e:
-            logger.error(f"Error loading recent activities: {e}")
-
-        try:
-            pending_assignments = Assignment.objects.filter(
-                intern=intern_obj,
-                status='submitted'
-            ).count()
-            
-            pending_logs = LogEntry.objects.filter(
-                intern=intern_obj,
-                status='submitted'
-            ).count()
+            # Count pending virtual logbook activities
+            pending_logs = 0
+            if intern_obj:
+                virtual_logbook = VirtualLogbook.objects.filter(intern=intern_obj).first()
+                if virtual_logbook:
+                    pending_logs = virtual_logbook.activities.filter(is_approved=False).count()
             
             context["pending_reviews_count"] = pending_assignments + pending_logs
             
@@ -269,6 +241,95 @@ def dashboard(request):
 
     return render(request, "accounts/dashboard.html", context)
 
+
+@login_required
+def dashboard_data(request):
+    """API endpoint for real-time dashboard data updates"""
+    from django.http import JsonResponse
+    
+    user = request.user
+    intern_obj = getattr(user, "intern_profile", None)
+    
+    # Calculate logbook statistics using virtual logbook
+    total_weeks = 8
+    completed_logbooks = 0
+    weeks_remaining = 0
+    
+    if intern_obj:
+        try:
+            virtual_logbook = VirtualLogbook.objects.get(intern=intern_obj)
+            completed_logbooks = virtual_logbook.get_approved_weeks().count()
+        except VirtualLogbook.DoesNotExist:
+            completed_logbooks = 0
+            
+        # Calculate weeks remaining based on virtual logbook uploads
+        if intern_obj.end_date:
+            today = timezone.now().date()
+            days_remaining = (intern_obj.end_date - today).days
+            
+            # Calculate weeks remaining based on virtual logbook uploads
+            total_weeks = 8
+            try:
+                virtual_logbook = VirtualLogbook.objects.get(intern=intern_obj)
+                uploaded_weeks = virtual_logbook.get_approved_weeks().count()
+                weeks_remaining = max(0, total_weeks - uploaded_weeks)
+            except VirtualLogbook.DoesNotExist:
+                weeks_remaining = total_weeks
+    
+    # Calculate logbook progress percentage
+    logbook_progress = min(100, int((completed_logbooks / total_weeks) * 100)) if total_weeks > 0 else 0
+    
+    # Assignment progress
+    assignment_progress = 0
+    log_progress = 0
+    
+    if intern_obj:
+        try:
+            from elogbook.apps.assignments.models import Assignment
+            total_assignments = Assignment.objects.filter(intern=intern_obj).count()
+            completed_assignments = Assignment.objects.filter(
+                intern=intern_obj, 
+                status='approved'
+            ).count()
+            
+            if total_assignments > 0:
+                assignment_progress = int((completed_assignments / total_assignments) * 100)
+            
+            submitted_assignments = Assignment.objects.filter(
+                intern=intern_obj, 
+                status__in=['submitted', 'approved']
+            ).count()
+        except Exception:
+            assignment_progress = 0
+            total_assignments = 0
+            submitted_assignments = 0
+        
+        try:
+            # Calculate log progress based on virtual logbook activities
+            virtual_logbook = VirtualLogbook.objects.filter(intern=intern_obj).first()
+            if virtual_logbook:
+                total_activities = virtual_logbook.activities.count()
+                approved_activities = virtual_logbook.activities.filter(is_approved=True).count()
+                
+                if total_activities > 0:
+                    log_progress = int((approved_activities / total_activities) * 100)
+        except Exception:
+            log_progress = 0
+    
+    pending_approval = max(0, 100 - assignment_progress)
+    
+    return JsonResponse({
+        'logbook_progress': logbook_progress,
+        'completed_logbooks': completed_logbooks,
+        'total_weeks': total_weeks,
+        'assignment_progress': assignment_progress,
+        'log_progress': log_progress,
+        'pending_approval': pending_approval,
+        'completed_assignments_count': submitted_assignments,
+        'total_assignments_count': total_assignments,
+        'weeks_remaining': weeks_remaining,
+        'days_remaining': days_remaining if intern_obj and intern_obj.end_date else 0,
+    })
 
 
 def profile(request):
@@ -336,66 +397,24 @@ def remove_profile_picture(request):
 
 
 @login_required
-def settings(request):
+def help_center(request):
+    """Help & Support Center for interns."""
     user = request.user
+    intern_obj = getattr(user, "intern_profile", None)
+    supervisor = getattr(intern_obj, "supervisor", None) if intern_obj else None
 
-    if request.method == 'POST':
-        form = UserSettingsForm(request.POST, request.FILES, instance=user)
-        if form.is_valid():
-            user = form.save()
-            messages.success(request, 'Settings saved successfully.')
-            response = redirect('accounts:settings')
-            # Persist theme choice to a cookie so non-auth pages (login) can also pick it up.
-            try:
-                response.set_cookie('site_theme', user.theme or 'light', max_age=30*24*3600)
-            except Exception:
-                pass
-            return response
-    else:
-        form = UserSettingsForm(instance=user)
+    context = {
+        "user": user,
+        "supervisor": supervisor,
+        "current_date": timezone.now().strftime("%B %d, %Y"),
+    }
 
-    return render(request, 'accounts/settings.html', {"user": user, 'form': form})
-
-
-@login_required
-def delete_account(request):
-    user = request.user
-    if request.method == 'POST':
-        # Soft-delete: mark inactive and logout
-        user.is_active = False
-        user.save()
-        logout(request)
-        messages.success(request, 'Your account has been deactivated.')
-        return redirect('accounts:home')
-
-    return render(request, 'accounts/confirm_delete.html', {"user": user})
-
-
-@login_required
-def remove_profile_picture(request):
-    user = request.user
-    if request.method != 'POST':
-        return HttpResponseForbidden()
-
-    if user.profile_picture:
-        user.profile_picture.delete(save=False)
-        user.profile_picture = None
-        user.save()
-        messages.success(request, 'Profile picture removed.')
-
-    return redirect('accounts:settings')
-
-
-# def viewAsignments(request):
-#     return render(request, 'accounts/viewAssignments.html')
-
-
-
+    return render(request, 'accounts/help.html', context)
 
 def submitassignment(request, pk):
     # Get the assignment instance
     assignment = AssignmentModal.objects.get(id=pk)
-    form=AssignmentSubmissionForm()
+    form = AssignmentSubmissionForm()
 
     if request.method == "POST":
         form = AssignmentSubmissionForm(request.POST, request.FILES)
@@ -403,7 +422,7 @@ def submitassignment(request, pk):
             submission = form.save(commit=False)
             submission.intern = request.user           # save logged-in user
             submission.assignment = assignment   
-            assignment.is_submitted =True      # save the assignment
+            assignment.is_submitted = True      # save the assignment
             submission.save()
 
             messages.success(request, "Assignment submitted successfully.")

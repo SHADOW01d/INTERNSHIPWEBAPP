@@ -285,13 +285,13 @@
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" href="#">
+                            <a class="nav-link {% if 'assignments' in request.path %}active{% endif %}" href="{% url 'assignments:intern_assignments' %}">
                                 <i class="bi bi-list-task me-2"></i> Assignments
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" href="#">
-                                <i class="bi bi-file-text me-2"></i> Reports
+                            <a class="nav-link {% if request.resolver_match.url_name == 'virtual_logbook' %}active{% endif %}" href="{% url 'logbook:virtual_logbook' %}">
+                                <i class="bi bi-journal-richtext me-2"></i> Logbook Report
                             </a>
                         </li>
                         <li class="nav-item">
@@ -315,7 +315,7 @@
                         
                         <!-- Settings & Help -->
                         <li class="nav-item">
-                            <a class="nav-link" href="#">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'accounts:help' %}">
                                 <i class="bi bi-question-circle me-2"></i> Help & Support
                             </a>
                         </li>

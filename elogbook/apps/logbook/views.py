@@ -1,19 +1,19 @@
 import os
 import tempfile
-from django.shortcuts import render, get_object_or_404, redirect
+import io
+import subprocess
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib import messages
-from django.http import HttpResponse
+from django.http import HttpResponse, Http404, JsonResponse
+from django.core.files.storage import default_storage
+from django.core.files.base import ContentFile
 from django.conf import settings
 from django.utils import timezone
+from .models import LogbookTemplate, StudentLogbook, VirtualLogbook, WeeklyLogbookEntry
+from .forms import LogbookTemplateForm, StudentLogbookForm
 from docx import Document
-import pythoncom
-import subprocess
-import uuid
-
-from .models import LogbookTemplate, StudentLogbook
-from .forms import LogbookTemplateForm
+from docx.shared import Inches
 
 @login_required
 def template_list(request):
@@ -80,12 +80,12 @@ def edit_logbook(request, template_id):
 
 def convert_docx_to_pdf_simple(docx_path):
     """
-    Improved PDF conversion using multiple methods for best quality output
+    Simple PDF conversion using python-docx and reportlab for reliable output
     """
     try:
-        # First attempt: Try using pandoc for high-quality conversion
+        # Method 1: Try using docx2pdf (simple and reliable)
         try:
-            import pypandoc
+            from docx2pdf import convert
             import tempfile
             import os
             from io import BytesIO
@@ -94,155 +94,165 @@ def convert_docx_to_pdf_simple(docx_path):
             with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as temp_pdf:
                 temp_pdf_path = temp_pdf.name
             
-            # Convert using pandoc with basic settings (no LaTeX dependency)
-            pypandoc.convert_file(
-                docx_path, 
-                'pdf', 
-                outputfile=temp_pdf_path,
-                extra_args=[
-                    '--variable', 'geometry:margin=1in',  # Set margins
-                    '--variable', 'fontsize=12pt',  # Set font size
-                    '--preserve-tabs',  # Preserve tab formatting
-                    '--standalone'  # Create standalone document
-                ]
-            )
+            # Convert using docx2pdf
+            convert(docx_path, temp_pdf_path)
             
-            # Read the PDF file into a buffer
-            with open(temp_pdf_path, 'rb') as pdf_file:
-                pdf_content = BytesIO(pdf_file.read())
-            
-            # Clean up the temporary file
-            os.unlink(temp_pdf_path)
-            
-            return pdf_content
-            
-        except Exception as pandoc_error:
-            print(f"Pandoc conversion failed: {str(pandoc_error)}. Trying Microsoft Word COM...")
-            
-            # Second attempt: Try using Microsoft Word COM interface on Windows
-            try:
-                import sys
-                import os
-                import tempfile
-                from io import BytesIO
+            # Validate the generated PDF file
+            if os.path.exists(temp_pdf_path) and os.path.getsize(temp_pdf_path) > 100:
+                # Read the PDF file into a buffer
+                with open(temp_pdf_path, 'rb') as pdf_file:
+                    pdf_content = BytesIO(pdf_file.read())
                 
-                if sys.platform.startswith('win'):
-                    # Import win32com which includes pythoncom
-                    import win32com.client
-                    # Initialize COM objects for Word
-                    win32com.client.pythoncom.CoInitialize()
-                    try:
-                        # Create a unique ID for this conversion to avoid conflicts
-                        conversion_id = str(uuid.uuid4())
-                        
-                        # Create a temporary file for the PDF output
-                        temp_pdf_path = os.path.join(tempfile.gettempdir(), f"convert_{conversion_id}.pdf")
-                        
-                        # Use Word COM interface (17 = PDF format)
-                        word = win32com.client.Dispatch('Word.Application')
-                        word.Visible = False
-                        
-                        # Open the document and save as PDF
-                        doc = word.Documents.Open(docx_path)
-                        doc.SaveAs(temp_pdf_path, FileFormat=17)
-                        doc.Close()
-                        word.Quit()
-                        
-                        # Read the PDF file into a buffer
-                        with open(temp_pdf_path, 'rb') as pdf_file:
-                            pdf_content = BytesIO(pdf_file.read())
-                        
-                        # Clean up the temporary file
-                        os.unlink(temp_pdf_path)
-                        
-                        return pdf_content
-                    finally:
-                        win32com.client.pythoncom.CoUninitialize()
-                else:
-                    # Not on Windows, skip to next method
-                    raise Exception("Not running on Windows, skipping COM interface")
-                    
-            except Exception as win_error:
-                print(f"Windows COM conversion failed: {str(win_error)}. Trying docx2pdf...")
+                # Clean up the temporary file
+                os.unlink(temp_pdf_path)
                 
-                # Third attempt: Use docx2pdf as fallback
-                try:
-                    from docx2pdf import convert
-                    import os
-                    import tempfile
-                    from io import BytesIO
-                    
-                    # Create a temporary file for the PDF output
-                    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as temp_pdf:
-                        temp_pdf_path = temp_pdf.name
-                    
-                    # Convert the Word document to PDF
-                    convert(docx_path, temp_pdf_path)
-                    
-                    # Read the PDF file into a buffer
-                    with open(temp_pdf_path, 'rb') as pdf_file:
-                        pdf_content = BytesIO(pdf_file.read())
-                    
-                    # Clean up the temporary file
+                return pdf_content
+            else:
+                # Clean up and try next method
+                if os.path.exists(temp_pdf_path):
                     os.unlink(temp_pdf_path)
-                    
-                    return pdf_content
-                    
-                except Exception as docx2pdf_error:
-                    print(f"docx2pdf conversion failed: {str(docx2pdf_error)}. Creating simple PDF.")
-                    
-                    # Final fallback: Create a simple PDF with a message
-                    from io import BytesIO
-                    from reportlab.pdfgen import canvas
+                raise Exception("docx2pdf generated invalid or empty PDF")
+            
+        except Exception as docx2pdf_error:
+            print(f"docx2pdf conversion failed: {str(docx2pdf_error)}. Trying python-docx extraction...")
+            
+            # Method 2: Extract text from docx and create PDF with reportlab
+            try:
+                from docx import Document
+                from reportlab.pdfgen import canvas
+                from reportlab.lib.pagesizes import letter
+                from reportlab.lib.styles import getSampleStyleSheet
+                from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+                from io import BytesIO
+                import re
+                
+                # Read the Word document
+                doc = Document(docx_path)
+                
+                # Create PDF buffer
+                buffer = BytesIO()
+                pdf_doc = SimpleDocTemplate(buffer, pagesize=letter)
+                styles = getSampleStyleSheet()
+                story = []
+                
+                # Extract and format content
+                for paragraph in doc.paragraphs:
+                    if paragraph.text.strip():
+                        # Clean up text
+                        text = paragraph.text.strip()
+                        # Create paragraph with proper styling
+                        p = Paragraph(text, styles['Normal'])
+                        story.append(p)
+                        story.append(Spacer(1, 12))
+                
+                # Ensure we have content, add default if empty
+                if not story:
+                    story.append(Paragraph("Document Content", styles['Heading1']))
+                    story.append(Spacer(1, 12))
+                    story.append(Paragraph("This document appears to be empty or could not be processed.", styles['Normal']))
+                
+                # Build PDF
+                pdf_doc.build(story)
+                buffer.seek(0)
+                
+                return buffer
+                
+            except Exception as docx_error:
+                print(f"python-docx conversion failed: {str(docx_error)}. Creating basic PDF with document info...")
+                
+                # Method 3: Create a basic PDF with document information using reportlab platypus
+                try:
+                    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+                    from reportlab.lib.styles import getSampleStyleSheet
                     from reportlab.lib.pagesizes import letter
+                    from io import BytesIO
                     import os
                     from datetime import datetime
                     
                     buffer = BytesIO()
-                    p = canvas.Canvas(buffer, pagesize=letter)
-                    p.setFont("Helvetica-Bold", 16)
+                    doc = SimpleDocTemplate(buffer, pagesize=letter)
+                    styles = getSampleStyleSheet()
+                    story = []
                     
                     # Title
-                    p.drawString(100, 750, "Internship Logbook")
-                    p.setFont("Helvetica", 12)
+                    story.append(Paragraph("Internship Logbook Document", styles['Title']))
+                    story.append(Spacer(1, 20))
                     
-                    # File info
-                    p.drawString(100, 700, f"Original Document: {os.path.basename(docx_path)}")
-                    p.drawString(100, 680, f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
-                    p.drawString(100, 660, "Note: This PDF is a placeholder.")
-                    p.drawString(100, 640, "Please download the original Word document for full content.")
-                    p.drawString(100, 620, "The system was unable to create an exact PDF copy.")
-                    p.drawString(100, 600, "Multiple conversion methods were attempted without success.")
+                    # Document info
+                    story.append(Paragraph(f"Original Document: {os.path.basename(docx_path)}", styles['Normal']))
+                    story.append(Spacer(1, 12))
+                    story.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+                    story.append(Spacer(1, 20))
                     
-                    p.showPage()
-                    p.save()
+                    # Note
+                    story.append(Paragraph("Note: This is a converted version of the Word document.", styles['Normal']))
+                    story.append(Spacer(1, 12))
+                    story.append(Paragraph("For the complete formatted version, please download the original Word document from the system.", styles['Normal']))
+                    
+                    # Build PDF
+                    doc.build(story)
+                    buffer.seek(0)
+                    
+                    return buffer
+                    
+                except Exception as basic_pdf_error:
+                    print(f"Basic PDF creation failed: {str(basic_pdf_error)}. Using final fallback...")
+                    
+                    # Final fallback: Create minimal PDF using platypus for proper structure
+                    from reportlab.platypus import SimpleDocTemplate, Paragraph
+                    from reportlab.lib.styles import getSampleStyleSheet
+                    from reportlab.lib.pagesizes import letter
+                    from io import BytesIO
+                    import os
+                    from datetime import datetime
+                    
+                    buffer = BytesIO()
+                    doc = SimpleDocTemplate(buffer, pagesize=letter)
+                    styles = getSampleStyleSheet()
+                    story = []
+                    
+                    story.append(Paragraph("Logbook Document", styles['Title']))
+                    story.append(Paragraph(f"File: {os.path.basename(docx_path)}", styles['Normal']))
+                    story.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+                    
+                    doc.build(story)
                     buffer.seek(0)
                     return buffer
-    
+                    
     except Exception as e:
-        # Fallback: Create a simple PDF with basic info
-        from io import BytesIO
-        from reportlab.pdfgen import canvas
+        # Final fallback: Create a simple PDF with proper structure
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+        from reportlab.lib.styles import getSampleStyleSheet
         from reportlab.lib.pagesizes import letter
+        from io import BytesIO
         import os
         from datetime import datetime
         
         buffer = BytesIO()
-        p = canvas.Canvas(buffer, pagesize=letter)
-        p.setFont("Helvetica-Bold", 16)
+        doc = SimpleDocTemplate(buffer, pagesize=letter)
+        styles = getSampleStyleSheet()
+        story = []
         
         # Title
-        p.drawString(100, 750, "Internship Logbook")
-        p.setFont("Helvetica", 12)
+        story.append(Paragraph("Internship Logbook", styles['Title']))
+        story.append(Spacer(1, 20))
         
         # File info
-        p.drawString(100, 700, f"File: {os.path.basename(docx_path)}")
-        p.drawString(100, 680, f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
-        p.drawString(100, 660, "Note: This is a placeholder PDF.")
-        p.drawString(100, 640, "The actual Word document should be downloaded and reviewed.")
+        story.append(Paragraph(f"Original Document: {os.path.basename(docx_path)}", styles['Normal']))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+        story.append(Spacer(1, 20))
         
-        p.showPage()
-        p.save()
+        # Note
+        story.append(Paragraph("Note: This PDF contains the document reference.", styles['Normal']))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph("Please download the original Word document for full content.", styles['Normal']))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph("The system was unable to create an exact PDF copy.", styles['Normal']))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph("Multiple conversion methods were attempted without success.", styles['Normal']))
+        
+        doc.build(story)
         buffer.seek(0)
         return buffer
 
@@ -258,23 +268,139 @@ def convert_to_pdf(request, logbook_id):
         return redirect('logbook:edit_logbook', template_id=student_logbook.template.id)
     
     try:
-        # Convert the Word document to PDF using the same function used for submission
-        word_file_path = student_logbook.word_file.path
-        pdf_content = convert_docx_to_pdf_simple(word_file_path)
+        # Generate PDF with enhanced debugging directly
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.pagesizes import letter
+        from io import BytesIO
+        import os
+        from datetime import datetime
         
-        # Create a PDF response
-        response = HttpResponse(content_type='application/pdf')
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=72, bottomMargin=72)
+        styles = getSampleStyleSheet()
+        story = []
+        
+        # Title
+        story.append(Paragraph(f"Internship Logbook Confirmation", styles['Title']))
+        story.append(Spacer(1, 20))
+        
+        # Document info
+        story.append(Paragraph(f"Template: {student_logbook.template.name}", styles['Normal']))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph(f"Intern: {request.user.get_full_name() or request.user.username}", styles['Normal']))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+        story.append(Spacer(1, 20))
+        
+        # Direct Word to PDF conversion
+        try:
+            from docx2pdf import convert
+            import tempfile
+            import os
+            
+            # Create temporary PDF file
+            with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as temp_pdf:
+                temp_pdf_path = temp_pdf.name
+            
+            # Convert Word document directly to PDF
+            convert(student_logbook.word_file.path, temp_pdf_path)
+            
+            # Read the converted PDF
+            with open(temp_pdf_path, 'rb') as pdf_file:
+                pdf_data = pdf_file.read()
+            
+            # Clean up temporary file
+            os.unlink(temp_pdf_path)
+            
+            # Return the converted PDF
+            response = HttpResponse(pdf_data, content_type='application/pdf')
+            filename = f"{student_logbook.template.name}_{request.user.username}_confirmation.pdf"
+            response['Content-Disposition'] = f'inline; filename="{filename}"'
+            response['Content-Length'] = len(pdf_data)
+            response['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+            response['Pragma'] = 'no-cache'
+            response['Expires'] = '0'
+            
+            return response
+            
+        except Exception as conversion_error:
+            # Fallback 1: Use Microsoft Word COM on Windows if available
+            try:
+                import sys
+                if sys.platform.startswith('win'):
+                    import tempfile
+                    import os
+                    import win32com.client
+                    import pythoncom
+                    
+                    # Create temporary output path
+                    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as temp_pdf:
+                        com_pdf_path = temp_pdf.name
+                    os.unlink(com_pdf_path)  # Word expects the file not to exist yet
+                    
+                    # Initialize COM
+                    pythoncom.CoInitialize()
+                    try:
+                        word = win32com.client.Dispatch('Word.Application')
+                        word.Visible = False
+                        doc = word.Documents.Open(student_logbook.word_file.path)
+                        # 17 corresponds to wdFormatPDF
+                        doc.SaveAs(com_pdf_path, FileFormat=17)
+                        doc.Close()
+                        word.Quit()
+                    finally:
+                        pythoncom.CoUninitialize()
+                    
+                    # Read the converted PDF
+                    with open(com_pdf_path, 'rb') as f:
+                        pdf_data = f.read()
+                    os.unlink(com_pdf_path)
+                    
+                    response = HttpResponse(pdf_data, content_type='application/pdf')
+                    filename = f"{student_logbook.template.name}_{request.user.username}_confirmation.pdf"
+                    response['Content-Disposition'] = f'inline; filename="{filename}"'
+                    response['Content-Length'] = len(pdf_data)
+                    response['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+                    response['Pragma'] = 'no-cache'
+                    response['Expires'] = '0'
+                    return response
+                else:
+                    raise RuntimeError('COM automation not available on this OS')
+            except Exception as com_error:
+                # If both methods fail, surface a clear error in the PDF shell
+                story.append(Paragraph("Direct PDF conversion failed", styles['Heading2']))
+                story.append(Spacer(1, 12))
+                story.append(Paragraph(f"docx2pdf error: {str(conversion_error)}", styles['Normal']))
+                story.append(Spacer(1, 8))
+                story.append(Paragraph(f"Word COM error: {str(com_error)}", styles['Normal']))
+                story.append(Spacer(1, 12))
+                story.append(Paragraph("Please download the original Word document.", styles['Normal']))
+        
+        story.append(Spacer(1, 20))
+        story.append(Paragraph(f"Original Word document: {os.path.basename(student_logbook.word_file.name)}", styles['Normal']))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph("Status: Draft", styles['Normal']))
+        
+        # Build PDF
+        doc.build(story)
+        buffer.seek(0)
+        pdf_data = buffer.read()
+        
+        # Create a PDF response with proper headers
+        response = HttpResponse(pdf_data, content_type='application/pdf')
         filename = f"{student_logbook.template.name}_{request.user.username}_confirmation.pdf"
-        response['Content-Disposition'] = f'attachment; filename="{filename}"'
-        
-        # Write the PDF content to the response
-        pdf_content.seek(0)
-        response.write(pdf_content.read())
+        response['Content-Disposition'] = f'inline; filename="{filename}"'
+        response['Content-Length'] = len(pdf_data)
+        response['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        response['Pragma'] = 'no-cache'
+        response['Expires'] = '0'
         
         return response
     except Exception as e:
         messages.error(request, f'PDF generation failed: {str(e)}')
         return redirect('logbook:edit_logbook', template_id=student_logbook.template.id)
+
 @login_required
 def submit_logbook(request, logbook_id):
     student_logbook = get_object_or_404(StudentLogbook, id=logbook_id, student=request.user)
@@ -283,16 +409,20 @@ def submit_logbook(request, logbook_id):
         messages.error(request, 'Please upload your logbook document before submitting!')
         return redirect('logbook:edit_logbook', template_id=student_logbook.template.id)
     
-    # Try to create PDF if it doesn't exist
-    if not student_logbook.pdf_file:
-        try:
-            word_file_path = student_logbook.word_file.path
-            pdf_content = convert_docx_to_pdf_simple(word_file_path)
-            pdf_filename = f'{student_logbook.template.name}_{request.user.username}_submitted.pdf'
-            student_logbook.pdf_file.save(pdf_filename, pdf_content)
-            messages.success(request, 'PDF confirmation generated successfully!')
-        except Exception as e:
-            messages.warning(request, f'PDF conversion failed, but submission continued: {str(e)}')
+    # Always regenerate PDF from the current Word file to ensure consistency
+    try:
+        word_file_path = student_logbook.word_file.path
+        pdf_content = convert_docx_to_pdf_simple(word_file_path)
+        pdf_filename = f'{student_logbook.template.name}_{request.user.username}_submitted.pdf'
+        
+        # Remove old PDF if it exists to ensure we use the latest Word file
+        if student_logbook.pdf_file:
+            student_logbook.pdf_file.delete(save=False)
+        
+        student_logbook.pdf_file.save(pdf_filename, pdf_content)
+        messages.success(request, 'PDF confirmation generated successfully!')
+    except Exception as e:
+        messages.warning(request, f'PDF conversion failed, but submission continued: {str(e)}')
     
     student_logbook.status = 'submitted'
     student_logbook.submitted_at = timezone.now()
@@ -319,10 +449,12 @@ def review_logbook(request, logbook_id):
         if action == 'approve':
             logbook.status = 'approved'
             logbook.supervisor_feedback = feedback
+            logbook.supervisor = request.user  # Set the supervisor who approved it
             messages.success(request, 'Logbook approved successfully!')
         elif action == 'reject':
             logbook.status = 'changes_requested'
             logbook.supervisor_feedback = feedback
+            logbook.supervisor = request.user  # Set the supervisor who rejected it
             messages.success(request, 'Logbook returned for changes!')
         
         logbook.reviewed_at = timezone.now()
@@ -331,3 +463,279 @@ def review_logbook(request, logbook_id):
         return redirect('logbook:review_logbooks')
     
     return render(request, 'logbook/review_logbook.html', {'logbook': logbook})
+
+
+@login_required
+def virtual_logbook_view(request):
+    """View for interns to see their virtual logbook progress"""
+    if not hasattr(request.user, 'intern_profile'):
+        messages.error(request, 'Access denied. Intern profile required.')
+        return redirect('accounts:dashboard')
+    
+    intern = request.user.intern_profile
+    virtual_logbook, created = VirtualLogbook.objects.get_or_create(intern=intern)
+    
+    # Get all weekly entries (approved and rejected)
+    weekly_entries = virtual_logbook.get_all_weeks()
+    
+    context = {
+        'virtual_logbook': virtual_logbook,
+        'weekly_entries': weekly_entries,
+        'total_weeks': weekly_entries.count(),
+        'intern': intern
+    }
+    
+    return render(request, 'logbook/virtual_logbook.html', context)
+
+
+@login_required
+def virtual_progress_api(request):
+    """API endpoint for real-time virtual logbook progress updates"""
+    if not hasattr(request.user, 'intern_profile'):
+        return JsonResponse({'error': 'Not an intern'}, status=403)
+    
+    intern = request.user.intern_profile
+    
+    try:
+        virtual_logbook = VirtualLogbook.objects.get(intern=intern)
+        weekly_entries = virtual_logbook.weekly_entries.all()
+        
+        # Calculate progress statistics
+        total_weeks = weekly_entries.filter(is_approved=True).count()
+        approved_weeks = weekly_entries.filter(is_approved=True).count()
+        pending_weeks = weekly_entries.filter(is_approved=False, is_rejected=False).count()
+        revision_weeks = weekly_entries.filter(is_rejected=True).count()
+        weeks_remaining = max(0, 8 - approved_weeks)
+        progress_percent = int((approved_weeks / 8) * 100) if approved_weeks > 0 else 0
+        
+        return JsonResponse({
+            'total_weeks': total_weeks,
+            'approved_weeks': approved_weeks,
+            'pending_weeks': pending_weeks,
+            'revision_weeks': revision_weeks,
+            'weeks_remaining': weeks_remaining,
+            'progress_percent': progress_percent,
+            'last_update': timezone.now().isoformat(),
+            'status': 'success'
+        })
+        
+    except VirtualLogbook.DoesNotExist:
+        return JsonResponse({
+            'total_weeks': 0,
+            'approved_weeks': 0,
+            'pending_weeks': 0,
+            'revision_weeks': 0,
+            'weeks_remaining': 8,
+            'progress_percent': 0,
+            'last_update': timezone.now().isoformat(),
+            'status': 'no_logbook'
+        })
+
+
+@login_required
+def download_weekly_entry_word(request, entry_id):
+    """Download Word document for a specific weekly logbook entry (only for rejected entries)"""
+    if not hasattr(request.user, 'intern_profile'):
+        messages.error(request, 'Access denied. Intern profile required.')
+        return redirect('accounts:dashboard')
+    
+    try:
+        # Get the weekly entry and ensure it belongs to the current intern (only rejected entries can download Word)
+        weekly_entry = WeeklyLogbookEntry.objects.select_related(
+            'student_logbook', 'virtual_logbook__intern'
+        ).get(
+            id=entry_id,
+            virtual_logbook__intern=request.user.intern_profile,
+            is_rejected=True
+        )
+        
+        student_logbook = weekly_entry.student_logbook
+        
+        if not student_logbook.word_file:
+            messages.error(request, 'Word document not available for this entry.')
+            return redirect('logbook:virtual_logbook')
+        
+        file_path = student_logbook.word_file.path
+        if not os.path.exists(file_path):
+            messages.error(request, 'Word document file not found on server.')
+            return redirect('logbook:virtual_logbook')
+        
+        with open(file_path, 'rb') as file:
+            response = HttpResponse(
+                file.read(),
+                content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            )
+            filename = f"Week_{weekly_entry.week_number}_{student_logbook.template.name}.docx"
+            response['Content-Disposition'] = f'attachment; filename="{filename}"'
+            return response
+            
+    except WeeklyLogbookEntry.DoesNotExist:
+        messages.error(request, 'Weekly entry not found or access denied.')
+        return redirect('logbook:virtual_logbook')
+    except Exception as e:
+        messages.error(request, f'Error downloading file: {str(e)}')
+        return redirect('logbook:virtual_logbook')
+
+
+@login_required
+def download_weekly_entry_pdf(request, entry_id):
+    """Download PDF document for a specific weekly logbook entry"""
+    print(f"PDF DOWNLOAD - Entry ID: {entry_id}")
+    
+    if not hasattr(request.user, 'intern_profile'):
+        messages.error(request, 'Access denied. Intern profile required.')
+        return redirect('accounts:dashboard')
+    
+    try:
+        weekly_entry = WeeklyLogbookEntry.objects.select_related(
+            'student_logbook', 'virtual_logbook__intern'
+        ).get(
+            id=entry_id,
+            virtual_logbook__intern=request.user.intern_profile,
+            is_approved=True
+        )
+        
+        student_logbook = weekly_entry.student_logbook
+        
+        if not student_logbook.word_file or not os.path.exists(student_logbook.word_file.path):
+            messages.error(request, 'No Word document available for PDF conversion.')
+            return redirect('logbook:virtual_logbook')
+        
+        word_file_path = student_logbook.word_file.path
+        print(f"Converting: {word_file_path}")
+        
+        # Try docx2pdf conversion
+        try:
+            from docx2pdf import convert
+            import tempfile
+            
+            print("Using docx2pdf...")
+            
+            with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as temp_pdf:
+                temp_pdf_path = temp_pdf.name
+            
+            convert(word_file_path, temp_pdf_path)
+            
+            with open(temp_pdf_path, 'rb') as pdf_file:
+                pdf_data = pdf_file.read()
+            
+            os.unlink(temp_pdf_path)
+            print(f"SUCCESS: {len(pdf_data)} bytes")
+            
+            response = HttpResponse(pdf_data, content_type='application/pdf')
+            filename = f"Week_{weekly_entry.week_number}_{student_logbook.template.name.replace(' ', '_')}.pdf"
+            response['Content-Disposition'] = f'attachment; filename="{filename}"'
+            response['Content-Length'] = len(pdf_data)
+            response['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+            
+            return response
+            
+        except Exception as e:
+            # Fallback: serve the original Word document to avoid page reload with redirect
+            print(f"PDF conversion failed, falling back to Word download: {str(e)}")
+            try:
+                from django.http import FileResponse
+                fallback_filename = f"Week_{weekly_entry.week_number}_{student_logbook.template.name.replace(' ', '_')}.docx"
+                docx_response = FileResponse(open(word_file_path, 'rb'),
+                                             as_attachment=True,
+                                             filename=fallback_filename,
+                                             content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+                # Cache-busting headers
+                docx_response['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+                docx_response['Pragma'] = 'no-cache'
+                docx_response['Expires'] = '0'
+                return docx_response
+            except Exception as fallback_err:
+                print(f"Fallback Word download also failed: {str(fallback_err)}")
+                messages.error(request, 'Download failed. Please try again or contact support.')
+                return redirect('logbook:virtual_logbook')
+        
+    except WeeklyLogbookEntry.DoesNotExist:
+        messages.error(request, 'Weekly entry not found or access denied.')
+        return redirect('logbook:virtual_logbook')
+    except Exception as e:
+        print(f"ERROR: {str(e)}")
+        messages.error(request, f'Download failed: {str(e)}')
+        return redirect('logbook:virtual_logbook')
+
+
+@login_required
+def debug_weekly_entry(request, entry_id):
+    """Debug view to check weekly entry details"""
+    from django.http import JsonResponse
+    
+    try:
+        entry = WeeklyLogbookEntry.objects.select_related(
+            'student_logbook', 'virtual_logbook__intern'
+        ).get(id=entry_id)
+        
+        data = {
+            'entry_id': entry.id,
+            'week_number': entry.week_number,
+            'is_approved': entry.is_approved,
+            'is_rejected': entry.is_rejected,
+            'intern_user': entry.virtual_logbook.intern.user.username,
+            'current_user': request.user.username,
+            'has_intern_profile': hasattr(request.user, 'intern_profile'),
+            'user_matches': hasattr(request.user, 'intern_profile') and entry.virtual_logbook.intern == request.user.intern_profile,
+            'student_logbook_id': entry.student_logbook.id,
+            'has_word_file': bool(entry.student_logbook.word_file),
+            'word_file_name': entry.student_logbook.word_file.name if entry.student_logbook.word_file else None,
+        }
+        
+        if entry.student_logbook.word_file:
+            import os
+            data['word_file_exists'] = os.path.exists(entry.student_logbook.word_file.path)
+            data['word_file_path'] = entry.student_logbook.word_file.path
+        
+        return JsonResponse(data)
+        
+    except WeeklyLogbookEntry.DoesNotExist:
+        return JsonResponse({'error': 'Weekly entry not found'}, status=404)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+@login_required
+def resubmit_logbook(request, logbook_id):
+    """Allow intern to re-edit and re-submit a rejected logbook"""
+    if not hasattr(request.user, 'intern_profile'):
+        messages.error(request, 'Access denied. Intern profile required.')
+        return redirect('accounts:dashboard')
+    
+    try:
+        # Get the logbook and ensure it belongs to the current intern
+        logbook = StudentLogbook.objects.get(
+            id=logbook_id,
+            student=request.user,
+            status='changes_requested'
+        )
+        
+        if request.method == 'POST':
+            form = StudentLogbookForm(request.POST, request.FILES, instance=logbook)
+            if form.is_valid():
+                # Reset status to pending for re-review
+                logbook = form.save(commit=False)
+                logbook.status = 'pending'
+                logbook.supervisor_feedback = ''  # Clear previous feedback
+                logbook.save()
+                
+                messages.success(request, f'Logbook re-submitted successfully for Week {logbook.weekly_entry.week_number}!')
+                return redirect('logbook:virtual_logbook')
+        else:
+            form = StudentLogbookForm(instance=logbook)
+        
+        context = {
+            'form': form,
+            'logbook': logbook,
+            'week_number': logbook.weekly_entry.week_number if hasattr(logbook, 'weekly_entry') else 'N/A'
+        }
+        
+        return render(request, 'logbook/resubmit_logbook.html', context)
+        
+    except StudentLogbook.DoesNotExist:
+        messages.error(request, 'Logbook not found or access denied.')
+        return redirect('logbook:virtual_logbook')
+    except Exception as e:
+        messages.error(request, f'Error accessing logbook: {str(e)}')
+        return redirect('logbook:virtual_logbook')

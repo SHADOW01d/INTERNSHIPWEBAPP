@@ -19,6 +19,12 @@ urlpatterns = [
     path('notifications/', include('elogbook.apps.notifications.urls')),
     path('', home, name='home'),
     path('logbook/', include('elogbook.apps.logbook.urls')),
+    path('assignments/', include('elogbook.apps.assignments.urls')),
+    path('reports/', include('elogbook.apps.reports.urls')),
+    
+    # API endpoints (temporarily commented out to fix CSRF issues)
+    # path('api/', include('elogbook.apps.api.urls')),
+    
     path('', RedirectView.as_view(url='/accounts/dashboard/', permanent=False)),
     
     # Add a test HTTP route to check if WebSocket pattern works

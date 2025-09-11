@@ -1,14 +1,17 @@
 from django.urls import path
-from .views import dashboard
 from . import views
 
-
-from.import views
-app_name = 'supervision'
+app_name = "supervision"
 
 urlpatterns = [
-    path('dashboard/', dashboard, name='dashboard'),
-    path('view_submittedTask/<int:pk>/', views.view_submittedTasks, name='view_submittedTask'),
+    path("", views.SupervisorDashboardView.as_view(), name="dashboard"),
 
-    path('interns/', views.intern_list, name='intern_list'),
+    # Logbooks
+    path("logbooks/", views.LogbookListView.as_view(), name="logbooks"),
+    path("logbooks/<int:pk>/review/", views.LogbookReviewView.as_view(), name="logbooks-review"),
+
+    # Assignments
+    path("assignments/", views.AssignmentListView.as_view(), name="assignments"),
+    path("assignments/new/", views.AssignmentCreateView.as_view(), name="assignments-new"),
+    path("assignments/<int:pk>/review/", views.AssignmentReviewView.as_view(), name="assignments-review"),
 ]

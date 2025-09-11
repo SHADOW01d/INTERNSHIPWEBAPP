@@ -77,6 +77,42 @@ class ChatConsumer(WebsocketConsumer):
             
         try:
             data = json.loads(text_data)
+            # Typing indicator
+            if data.get("typing"):
+                async_to_sync(self.channel_layer.group_send)(
+                    self.room_group_name,
+                    {
+                        "type": "chat.message",
+                        "type_override": "typing",
+                        "sender_username": self.user.get_username(),
+                        "sender_id": self.user.id,
+                        "timestamp": "",
+                        "message": "",
+                    },
+                )
+                return
+
+            # Read receipt: mark other user's unread messages as read
+            if data.get("read"):
+                from django.utils import timezone
+                Message.objects.filter(
+                    sender_id=self.other_user_id,
+                    recipient_id=self.user.id,
+                    is_read=False,
+                ).update(is_read=True, read_at=timezone.now())
+                async_to_sync(self.channel_layer.group_send)(
+                    self.room_group_name,
+                    {
+                        "type": "chat.message",
+                        "type_override": "read",
+                        "sender_username": self.user.get_username(),
+                        "sender_id": self.user.id,
+                        "timestamp": "",
+                        "message": "",
+                    },
+                )
+                return
+
             content = (data.get("message") or "").strip()
             if not content:
                 return
@@ -105,6 +141,7 @@ class ChatConsumer(WebsocketConsumer):
                 self.room_group_name,
                 {
                     "type": "chat.message",
+                    "type_override": "message",
                     "message": msg.content,
                     "sender_username": self.user.get_username(),
                     "sender_id": self.user.id,
@@ -126,4 +163,7 @@ class ChatConsumer(WebsocketConsumer):
 
     def chat_message(self, event):
         # Send message to WebSocket
-        self.send(text_data=json.dumps(event))
+        payload = dict(event)
+        # Normalize type for client: typing/read/message
+        payload["type"] = payload.pop("type_override", payload.get("type"))
+        self.send(text_data=json.dumps(payload))
