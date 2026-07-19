@@ -255,8 +255,7 @@ def convert_docx_to_pdf_simple(docx_path):
         doc.build(story)
         buffer.seek(0)
         return buffer
-
-from fpdf import FPDF
+        
 import os
 
 @login_required
